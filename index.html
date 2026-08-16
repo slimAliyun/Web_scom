@@ -1,0 +1,4099 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>slim_scom</title>
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --text: #1c2333;
+      --muted: #6b7280;
+      --line: #e6e8ec;
+      --accent: #2563eb;
+      --accent-soft: #eff4ff;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --danger: #dc2626;
+      --rx: #0f766e;
+      --tx: #facc15;
+      --radius: 12px;
+      --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 12px;
+      padding: 16px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    .toolbar, .send, .log-wrap, .view-bar, .placeholder {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: #f3f4f6;
+      color: var(--muted);
+    }
+    .status.ok { background: var(--ok-soft); color: var(--ok); }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #c4c9d4;
+    }
+    .status.ok .dot { background: var(--ok); }
+
+    .toolbar { position: relative; padding: 8px 40px 10px 16px; display: grid; gap: 12px; }
+    .toolbar.collapsed { padding: 8px 40px; gap: 8px; }
+    .toolbar-body { display: grid; gap: 12px; }
+    .toolbar.collapsed .toolbar-body { display: none; }
+    .panel-title {
+      margin: 0;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: .02em;
+    }
+    .toolbar-summary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      min-width: 0;
+    }
+    .summary-port { font-size: 13px; font-weight: 600; }
+    .summary-baud { font-size: 13px; color: var(--muted); }
+    .btn-chevron {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-chevron:hover { background: #f3f4f6; color: var(--text); }
+    .btn-chevron .chevron {
+      display: block;
+      width: 7px;
+      height: 7px;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(-135deg);
+      margin-top: 3px;
+    }
+    .toolbar.collapsed .btn-chevron .chevron {
+      transform: rotate(45deg);
+      margin-top: -2px;
+    }
+    .toolbar .row { gap: 6px; }
+    .toolbar select {
+      padding: 3px 8px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .toolbar button:not(.btn-chevron) {
+      padding: 3px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .toolbar .port-btn { padding: 3px 10px 3px 12px; }
+    .toolbar .port-forget { padding: 3px 8px; }
+    .toolbar .seg button { padding: 3px 12px; }
+    .toolbar .banner { margin: 0; padding: 6px 10px; }
+    .toolbar .check { font-size: 12px; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .row label { font-size: 12px; color: var(--muted); }
+
+    select, button, input[type="text"] {
+      font: inherit;
+      color: var(--text);
+    }
+
+    select, input[type="text"] {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+      padding: 7px 10px;
+      outline: none;
+    }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+    }
+    select:disabled { background: #f3f4f6; color: var(--muted); }
+
+    button {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #f8fafc; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { filter: brightness(1.05); }
+    button.danger {
+      background: #fff;
+      border-color: #fecaca;
+      color: var(--danger);
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+
+    .ports { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .port-item {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .port-item.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .port-btn {
+      border: 0;
+      background: transparent;
+      border-radius: 0;
+      padding: 7px 10px 7px 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .port-item.active .port-btn { color: var(--accent); }
+    .port-forget {
+      border: 0;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      border-radius: 0;
+      padding: 7px 8px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1;
+    }
+    .port-forget:hover {
+      color: var(--danger);
+      background: #fef2f2;
+    }
+    .hint { font-size: 12px; color: var(--muted); }
+
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .seg button {
+      border: 0; border-radius: 0; padding: 7px 14px;
+    }
+    .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+    .tab-section {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 1px;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 4px;
+    }
+    .tabs button {
+      border: 0;
+      background: transparent;
+      width: 80px;
+      padding: 4px 0;
+      border-radius: 8px 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+    }
+    .tabs button:hover { background: #eef0f3; }
+    .tabs button.on {
+      background: var(--card);
+      color: var(--accent);
+      font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+
+    .tab-pages {
+      min-height: 0;
+      display: grid;
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .tab-page { display: none; min-height: 0; }
+    .tab-page.on { display: grid; }
+    #pageView.on {
+      grid-template-rows: auto 1fr auto;
+      gap: 2px;
+    }
+    #pagePlot.on {
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 2px;
+    }
+    #pageBle.on {
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .tab-page.placeholder.on {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .view-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+    }
+    .view-bar button, .view-bar .seg button {
+      padding: 3px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .view-bar .seg button { padding: 3px 12px; border-radius: 0; }
+    .placeholder {
+      min-height: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .plot-chart {
+      min-height: 0;
+      background: #fff;
+      position: relative;
+    }
+    .plot-chart canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    .plot-chart.dragging canvas { cursor: grabbing; }
+    .plot-rules {
+      background: var(--card);
+      padding: 10px 14px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .plot-row {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .plot-label { color: var(--text); }
+    .plot-opts {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 16px;
+    }
+    .plot-opts label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 13px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .plot-opts input[type="text"] {
+      padding: 3px 8px;
+      font-size: 13px;
+      border-radius: 6px;
+      width: 120px;
+    }
+    .plot-opts input[type="text"]:disabled {
+      background: #f3f4f6;
+      color: #9ca3af;
+    }
+    .plot-opts select {
+      padding: 3px 8px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+
+    .log-wrap {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .log {
+      flex: 1;
+      overflow: auto;
+      padding: 10px 14px;
+      font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei Mono", monospace;
+      font-size: 13px;
+      line-height: 1.25;
+      background: #16181d;
+      color: #d7dce3;
+    }
+    .log-row {
+      display: grid;
+      grid-template-columns: 108px 28px 1fr;
+      gap: 8px;
+      padding: 0;
+    }
+    .log.hide-ts .log-row { grid-template-columns: 28px 1fr; }
+    .log.hide-ts .ts { display: none; }
+    .ts { color: #9aa3b2; }
+    .dir-rx { color: var(--rx); font-weight: 600; }
+    .dir-tx { color: var(--tx); font-weight: 600; }
+    .payload { white-space: pre-wrap; word-break: break-all; }
+
+    .send {
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: 160px 1fr auto auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .send input[type="text"] { width: 100%; }
+    .check {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13px; color: var(--muted); white-space: nowrap;
+    }
+
+    .banner {
+      display: none;
+      margin: 0 16px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fff7ed;
+      color: #9a3412;
+      font-size: 13px;
+    }
+    .banner.show { display: block; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px);
+      background: #111827; color: #fff; padding: 10px 14px; border-radius: 8px;
+      font-size: 13px; opacity: 0; pointer-events: none; transition: .2s ease;
+      z-index: 20; max-width: min(90vw, 480px);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast.err { background: #991b1b; }
+
+    .ble-layout {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--card);
+      overflow: hidden;
+    }
+    .ble-scan, .ble-slaves {
+      min-height: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ble-scan-bar, .ble-slave-head, .ble-write-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+    }
+    .ble-scan-bar button, .ble-slave-head button, .ble-write-bar button {
+      padding: 3px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .ble-scan-bar select, .ble-slave-head select {
+      padding: 3px 8px;
+      font-size: 13px;
+      border-radius: 6px;
+    }
+    .ble-scan-bar label, .ble-slave-head label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .ble-scan-manual {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ble-scan-manual input {
+      width: 168px;
+      padding: 3px 8px;
+      font-size: 13px;
+      font-family: "Cascadia Mono", Consolas, monospace;
+      border-radius: 6px;
+    }
+    .ble-scan-body {
+      min-height: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      gap: 0;
+    }
+    .ble-scan-list, .ble-profile, .ble-peer-log {
+      min-height: 0;
+      overflow: auto;
+    }
+    .ble-scan-list {
+      flex: 0 0 350px;
+      width: 350px;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    .ble-adv-panel {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px 12px;
+      border: 1px solid #E2E2E2;
+    }
+    .ble-adv-title {
+      font-weight: 600;
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ble-adv-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      margin: 2px 0 10px;
+    }
+    .ble-adv-sec {
+      font-size: 11px;
+      color: var(--muted);
+      margin: 10px 0 4px;
+    }
+    .ble-adv-table {
+      width: 100%;
+      max-width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12px;
+    }
+    .ble-adv-table col.ble-adv-len { width: calc(3ch + 8px); }
+    .ble-adv-table col.ble-adv-type { width: calc(4ch + 18px); }
+    .ble-adv-table col.ble-adv-val { width: auto; }
+    .ble-adv-table th, .ble-adv-table td {
+      text-align: left;
+      padding: 2px 0;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+    .ble-adv-table th:nth-child(1),
+    .ble-adv-table td:nth-child(1) {
+      padding-right: 8px;
+    }
+    .ble-adv-table th:nth-child(2),
+    .ble-adv-table td:nth-child(2) {
+      padding: 2px 8px;
+      border-left: 1px solid #C4C9D4;
+      border-right: 1px solid #C4C9D4;
+    }
+    .ble-adv-table th:nth-child(3),
+    .ble-adv-table td:nth-child(3) {
+      padding-left: 8px;
+    }
+    .ble-adv-table td:nth-child(3) {
+      white-space: pre-wrap;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+    }
+    .ble-scan-empty, .ble-slave-empty {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 16px 12px;
+    }
+    .ble-scan-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 7px 20px 7px 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .ble-scan-row:hover { background: #f8fafc; }
+    .ble-scan-row.is-connected {
+      background: #0082FC;
+      color: #fff;
+    }
+    .ble-scan-row.is-connected:hover { background: #0074e0; }
+    .ble-scan-row.is-connected .ble-dev-mac,
+    .ble-scan-row.is-connected .ble-dev-rssi,
+    .ble-scan-row.is-connected .ble-dev-type {
+      color: rgba(255, 255, 255, .85);
+    }
+    .ble-scan-row.is-unconn { background: #E2E2E2; }
+    .ble-scan-row.is-unconn:hover { background: #d8d8d8; }
+    .ble-scan-row.is-connecting { opacity: .65; }
+    .ble-dev-adv {
+      flex: 0 0 24px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #0082FC;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ble-dev-adv svg { width: 16px; height: 16px; display: block; }
+    .ble-dev-adv:hover { background: rgba(0, 130, 252, .12); }
+    .ble-scan-row.is-connected .ble-dev-adv { color: #fff; }
+    .ble-scan-row.is-connected .ble-dev-adv:hover { background: rgba(255, 255, 255, .18); }
+    .ble-scan-row.is-unconn .ble-dev-adv { color: #4b5563; }
+    .ble-scan-row.is-unconn .ble-dev-adv:hover { background: rgba(0, 0, 0, .06); }
+    .ble-dev-info {
+      flex: 1 1 200px;
+      width: auto;
+      max-width: 200px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .ble-dev-name {
+      width: 200px;
+      overflow: hidden;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .ble-dev-name-track {
+      display: inline-flex;
+      width: max-content;
+    }
+    .ble-dev-name-track.ble-dev-name-scroll {
+      animation: ble-name-marquee 6s linear infinite;
+    }
+    .ble-dev-name-track.ble-dev-name-scroll span {
+      padding-right: 24px;
+    }
+    @keyframes ble-name-marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+    .ble-dev-mac {
+      width: 150px;
+      overflow: hidden;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: "Cascadia Mono", Consolas, monospace;
+      white-space: nowrap;
+      text-align: left;
+    }
+    .ble-dev-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+      flex: 0 0 80px;
+      width: 80px;
+      min-width: 80px;
+    }
+    .ble-dev-type {
+      width: 80px;
+      overflow: hidden;
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      text-align: right;
+    }
+    .ble-dev-rssi {
+      width: 60px;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+      text-align: right;
+    }
+    .ble-slave-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px 8px 0;
+      min-height: 32px;
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--line);
+      background: #f8fafc;
+    }
+    .ble-slave-tabs button {
+      border: 0;
+      background: transparent;
+      padding: 5px 10px;
+      border-radius: 8px 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ble-slave-tabs button.on {
+      background: var(--card);
+      color: var(--accent);
+      font-weight: 600;
+      box-shadow: var(--shadow);
+    }
+    .ble-slave-body {
+      min-height: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ble-slave-head {
+      justify-content: space-between;
+    }
+    .ble-slave-head-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .ble-slave-title { font-size: 13px; font-weight: 600; }
+    .ble-slave-mac {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: "Cascadia Mono", Consolas, monospace;
+    }
+    .ble-conn-params {
+      flex: 0 0 auto;
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .ble-profile { flex: 1; padding: 6px 8px 10px; }
+    .ble-svc {
+      margin: 8px 0 4px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #E2E2E2;
+      font-size: 14px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .ble-char {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .ble-char:hover { background: #f8fafc; }
+    .ble-char.sel { background: var(--accent-soft); }
+    .ble-char-uuid {
+      font-family: "Cascadia Mono", Consolas, monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+    .ble-char-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .ble-ops { display: flex; gap: 4px; }
+    .ble-ops button {
+      min-width: 28px;
+      padding: 2px 7px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+    .ble-ops button.on {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .ble-write-bar input[type="text"] { flex: 1; min-width: 80px; padding: 4px 8px; font-size: 13px; }
+    .ble-peer-log {
+      height: 140px;
+      flex: 0 0 140px;
+      padding: 8px 10px;
+      font-family: "Cascadia Mono", Consolas, "Microsoft YaHei Mono", monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      background: #16181d;
+      color: #d7dce3;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-top: 1px solid var(--line);
+      user-select: text;
+    }
+    .ble-peer-log .ble-log-kind { color: #67e8f9; }
+    .ble-peer-log .ble-log-ts { color: #9aa3b2; }
+    .ble-peer-log .ble-log-mac { color: #b8c0cc; }
+    .ble-peer-log.hide-ts .ble-log-ts { display: none; }
+    .ble-peer-log.hide-mac .ble-log-mac { display: none; }
+    .ctx-menu {
+      position: fixed;
+      z-index: 80;
+      min-width: 128px;
+      padding: 4px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+    .ctx-menu[hidden] { display: none; }
+    .ctx-menu button {
+      display: block;
+      width: 100%;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 6px 10px;
+      font-size: 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .ctx-menu button:hover:not(:disabled) { background: var(--accent-soft); }
+    .ctx-menu button:disabled { color: var(--muted); cursor: default; }
+    .ble-status-wait { color: var(--muted); font-size: 13px; padding: 20px 12px; }
+
+    @media (max-width: 800px) {
+      .send { grid-template-columns: 1fr; }
+      .log-row { grid-template-columns: 108px 28px 1fr; }
+      .log.hide-ts .log-row { grid-template-columns: 28px 1fr; }
+      .ble-layout { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="toolbar" id="toolbar">
+      <button id="btnToggleToolbar" class="btn-chevron" type="button" title="收起选项" aria-label="收起选项">
+        <span class="chevron"></span>
+      </button>
+      <h1 class="panel-title">slim_scom</h1>
+      <div id="toolbarSummary" class="toolbar-summary">
+        <div id="status" class="status"><span class="dot"></span><span id="statusText">未连接</span></div>
+        <span id="summaryPort" class="summary-port">未连接串口</span>
+        <span id="summaryBaud" class="summary-baud">921600</span>
+        <button id="btnDisconnect" class="danger" type="button" disabled>断开</button>
+      </div>
+      <div class="toolbar-body" id="toolbarBody">
+        <div id="banner" class="banner"></div>
+        <div class="row">
+          <button id="btnPick" class="primary" type="button">选择串口</button>
+          <button id="btnRefresh" type="button">刷新列表</button>
+          <span class="hint" id="paramHint"></span>
+        </div>
+        <div class="ports" id="portList"></div>
+        <div class="row">
+          <label>波特率
+            <select id="baudRate"></select>
+          </label>
+          <label>数据位
+            <select id="dataBits">
+              <option value="8">8</option>
+              <option value="7">7</option>
+            </select>
+          </label>
+          <label>停止位
+            <select id="stopBits">
+              <option value="1">1</option>
+              <option value="2">2</option>
+            </select>
+          </label>
+          <label>校验
+            <select id="parity">
+              <option value="none">None</option>
+              <option value="even">Even</option>
+              <option value="odd">Odd</option>
+            </select>
+          </label>
+          <label>流控
+            <select id="flowControl">
+              <option value="none">None</option>
+              <option value="hardware">Hardware</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <div class="tab-section">
+    <nav class="tabs" id="tabBar">
+      <button type="button" data-tab="view" class="on">View</button>
+      <button type="button" data-tab="plot">Plot</button>
+      <button type="button" data-tab="ble">BLE</button>
+    </nav>
+
+    <div class="tab-pages">
+      <section class="tab-page on" id="pageView">
+        <div class="view-bar">
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="ascii">ASCII</button>
+            <button type="button" data-mode="hex">HEX</button>
+          </div>
+          <label class="check"><input id="parseAnsi" type="checkbox" checked />ANSI 颜色</label>
+          <label class="check"><input id="showTimestamp" type="checkbox" checked />时间戳</label>
+          <label class="check"><input id="saveToFile" type="checkbox" />保存到文件</label>
+          <span class="hint" id="saveFileHint"></span>
+          <button id="btnClear" type="button">清空</button>
+          <button id="btnBottom" type="button">滚到底</button>
+          <button id="btnExport" type="button">导出 TXT</button>
+          <span class="hint" id="countHint">0 / 10000</span>
+        </div>
+        <section class="log-wrap">
+          <div class="log" id="log"></div>
+        </section>
+        <section class="send">
+          <select id="history">
+            <option value="">发送历史</option>
+          </select>
+          <input id="sendInput" type="text" placeholder="输入要发送的内容" autocomplete="off" />
+          <label class="check"><input id="appendCrlf" type="checkbox" checked />追加 \r\n</label>
+          <button id="btnSend" class="primary" type="button" disabled>发送</button>
+        </section>
+      </section>
+      <section class="tab-page" id="pagePlot">
+        <div class="plot-chart">
+          <canvas id="plotCanvas"></canvas>
+        </div>
+        <div class="plot-rules" id="plotRules">
+          <div class="plot-row">
+            <span class="plot-label">数据通道：</span>
+            <div class="plot-opts">
+              <select id="plotChannels">
+                <option value="auto">Auto</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </div>
+          </div>
+          <div class="plot-row">
+            <span class="plot-label">分隔符：</span>
+            <div class="plot-opts">
+              <label><input type="radio" name="plotDelim" value="comma" checked />逗号 ,</label>
+              <label><input type="radio" name="plotDelim" value="semicolon" />分号 ;</label>
+              <label><input type="radio" name="plotDelim" value="space" />空格</label>
+              <label><input type="radio" name="plotDelim" value="custom" />自定义</label>
+              <input id="plotDelimCustom" type="text" maxlength="8" placeholder="符号" />
+            </div>
+          </div>
+          <div class="plot-row">
+            <span class="plot-label">前缀：</span>
+            <div class="plot-opts">
+              <label><input type="radio" name="plotPrefix" value="off" checked />关闭</label>
+              <label><input type="radio" name="plotPrefix" value="include" />包含</label>
+              <label><input type="radio" name="plotPrefix" value="exclude" />排除</label>
+              <input id="plotPrefixText" type="text" placeholder="prefix text" disabled />
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="tab-page" id="pageBle">
+        <div class="ble-layout">
+          <div class="ble-slave-tabs" id="bleInnerTabs"></div>
+          <div class="ble-scan" id="bleScanPage">
+            <div class="ble-scan-bar">
+              <label>周期
+                <select id="bleListSec">
+                  <option value="1">1s</option>
+                  <option value="2">2s</option>
+                  <option value="5" selected>5s</option>
+                  <option value="10">10s</option>
+                </select>
+              </label>
+              <span class="hint" id="bleScanHint"></span>
+              <div class="ble-scan-manual">
+                <input id="bleManualMac" type="text" spellcheck="false" autocomplete="off" placeholder="AA:BB:CC:DD:EE:FF" />
+                <button id="btnBleManualConn" type="button" class="primary" disabled>连接</button>
+              </div>
+            </div>
+            <div class="ble-scan-body">
+              <div class="ble-scan-list" id="bleScanList"></div>
+              <div class="ble-adv-panel" id="bleAdvPanel"></div>
+            </div>
+          </div>
+          <div class="ble-slaves" id="bleSlavePage">
+            <div class="ble-slave-body" id="bleSlaveBody"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+  <div id="blePeerLogMenu" class="ctx-menu" hidden>
+    <button type="button" data-ble-log-act="copy">复制</button>
+    <button type="button" data-ble-log-act="copy-all">全部复制</button>
+    <button type="button" data-ble-log-act="toggle-ts">显示时间戳</button>
+    <button type="button" data-ble-log-act="toggle-mac">显示 MAC</button>
+    <button type="button" data-ble-log-act="clear">清空</button>
+  </div>
+
+  <script src="ble_gatt_names.js"></script>
+  <script>
+    const BAUD_RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+    const MAX_LOG = 10000;
+    const FLUSH_MS = 200;
+    const HISTORY_MAX = 20;
+    const PLOT_MAX = 1000;
+    const PLOT_COLORS = ["#dc2626", "#2563eb", "#16a34a", "#d97706"];
+    const BLE_CONN_MS = 10000;
+    const BLE_LOG_MAX = 200;
+    const BLE_LIST_DEFAULT = 5;
+    const BLE_ENCODINGS = ["hex", "ascii", "utf-8", "gbk", "gb2312"];
+    const BLE_MAC_RE = "[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}";
+    const BLE_ADV_TYPES = ["ADV_IND", "DIR_IND", "SCAN_IND", "NONCONN_IND"];
+    const STORAGE_KEY = "slim_scom_settings";
+    const USB_NAMES = {
+      "1A86:7523": "CH340",
+      "1A86:7522": "CH340",
+      "1A86:55D4": "CH9102",
+      "0403:6001": "FT232",
+      "0403:6010": "FT2232",
+      "0403:6014": "FT232H",
+      "10C4:EA60": "CP2102",
+      "10C4:EA70": "CP2105",
+      "067B:2303": "PL2303",
+      "2341:0043": "Arduino Uno",
+      "2341:0001": "Arduino Uno",
+      "303A:1001": "Espressif"
+    };
+
+    const ANSI16 = ["#1c2333", "#ef4444", "#22c55e", "#eab308", "#3b82f6", "#c084fc", "#22d3ee", "#d1d5db"];
+    const ANSI16_BRIGHT = ["#9ca3af", "#f87171", "#4ade80", "#facc15", "#60a5fa", "#e879f9", "#67e8f9", "#f9fafb"];
+
+    function defaultStyle() {
+      return { fg: null, bg: null, bold: false, dim: false, underline: false, reverse: false };
+    }
+
+    function cloneStyle(style) {
+      return { fg: style.fg, bg: style.bg, bold: style.bold, dim: style.dim, underline: style.underline, reverse: style.reverse };
+    }
+
+    function rgb(r, g, b) {
+      return `rgb(${r & 255},${g & 255},${b & 255})`;
+    }
+
+    function ansi256(n) {
+      n = n & 255;
+      if (n < 8) return ANSI16[n];
+      if (n < 16) return ANSI16_BRIGHT[n - 8];
+      if (n >= 232) {
+        const v = 8 + (n - 232) * 10;
+        return rgb(v, v, v);
+      }
+      n -= 16;
+      const levels = [0, 95, 135, 175, 215, 255];
+      return rgb(levels[Math.floor(n / 36)], levels[Math.floor((n % 36) / 6)], levels[n % 6]);
+    }
+
+    function applySgr(style, params) {
+      if (!params.length) params = [0];
+      for (let i = 0; i < params.length; i++) {
+        const n = params[i];
+        if (n === 0) Object.assign(style, defaultStyle());
+        else if (n === 1) style.bold = true;
+        else if (n === 2) style.dim = true;
+        else if (n === 4) style.underline = true;
+        else if (n === 7) style.reverse = true;
+        else if (n === 22) { style.bold = false; style.dim = false; }
+        else if (n === 24) style.underline = false;
+        else if (n === 27) style.reverse = false;
+        else if (n >= 30 && n <= 37) style.fg = ANSI16[n - 30];
+        else if (n === 39) style.fg = null;
+        else if (n >= 40 && n <= 47) style.bg = ANSI16[n - 40];
+        else if (n === 49) style.bg = null;
+        else if (n >= 90 && n <= 97) style.fg = ANSI16_BRIGHT[n - 90];
+        else if (n >= 100 && n <= 107) style.bg = ANSI16_BRIGHT[n - 100];
+        else if (n === 38 || n === 48) {
+          const isFg = n === 38;
+          const mode = params[i + 1];
+          if (mode === 5 && params[i + 2] != null) {
+            const c = ansi256(params[i + 2]);
+            if (isFg) style.fg = c; else style.bg = c;
+            i += 2;
+          } else if (mode === 2 && params[i + 4] != null) {
+            const c = rgb(params[i + 2], params[i + 3], params[i + 4]);
+            if (isFg) style.fg = c; else style.bg = c;
+            i += 4;
+          }
+        }
+      }
+    }
+
+    function parseSgrParams(str) {
+      if (!str) return [0];
+      return str.split(";").map((p) => {
+        if (p === "") return 0;
+        const n = parseInt(p, 10);
+        return Number.isFinite(n) ? n : 0;
+      });
+    }
+
+    function parseEscape(bytes, i) {
+      if (i + 1 >= bytes.length) return null;
+      const n = bytes[i + 1];
+      if (n === 0x5B) {
+        let j = i + 2;
+        while (j < bytes.length && bytes[j] >= 0x30 && bytes[j] <= 0x3F) j += 1;
+        const paramEnd = j;
+        while (j < bytes.length && bytes[j] >= 0x20 && bytes[j] <= 0x2F) j += 1;
+        if (j >= bytes.length) return null;
+        const final = bytes[j];
+        if (final < 0x40 || final > 0x7E) return { next: i + 1 };
+        const paramStr = new TextDecoder().decode(bytes.subarray(i + 2, paramEnd));
+        return {
+          next: j + 1,
+          sgr: final === 0x6D,
+          params: final === 0x6D ? parseSgrParams(paramStr) : []
+        };
+      }
+      if (n === 0x5D) {
+        let j = i + 2;
+        while (j < bytes.length) {
+          if (bytes[j] === 0x07) return { next: j + 1 };
+          if (bytes[j] === 0x1B && j + 1 < bytes.length && bytes[j + 1] === 0x5C) return { next: j + 2 };
+          j += 1;
+        }
+        return null;
+      }
+      if (n >= 0x40 && n <= 0x5F) return { next: i + 2 };
+      if (n >= 0x20 && n <= 0x2F) {
+        let j = i + 2;
+        while (j < bytes.length && bytes[j] >= 0x20 && bytes[j] <= 0x2F) j += 1;
+        if (j >= bytes.length) return null;
+        return { next: j + 1 };
+      }
+      return { next: i + 2 };
+    }
+
+    function sanitizeText(bytes) {
+      const text = new TextDecoder("utf-8").decode(bytes);
+      return text.replace(/\r\n|\n|\r/g, "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ".");
+    }
+
+    function styleToCss(style) {
+      let fg = style.fg;
+      let bg = style.bg;
+      if (style.reverse) {
+        fg = style.bg || "#d7dce3";
+        bg = style.fg || "#16181d";
+      }
+      const css = [];
+      if (fg) css.push(`color:${fg}`);
+      if (bg) css.push(`background:${bg}`);
+      if (style.bold) css.push("font-weight:700");
+      if (style.dim) css.push("opacity:.72");
+      if (style.underline) css.push("text-decoration:underline");
+      return css.join(";");
+    }
+
+    function parseAnsi(bytes, startStyle) {
+      const style = cloneStyle(startStyle || defaultStyle());
+      const spans = [];
+      let textStart = 0;
+      let i = 0;
+
+      const flush = (end) => {
+        if (end <= textStart) return;
+        const text = sanitizeText(bytes.subarray(textStart, end));
+        if (!text) return;
+        spans.push({ text, style: cloneStyle(style) });
+      };
+
+      while (i < bytes.length) {
+        if (bytes[i] === 0x1B) {
+          const seq = parseEscape(bytes, i);
+          if (!seq) {
+            flush(i);
+            spans.push({ text: ".", style: cloneStyle(style) });
+            i = bytes.length;
+            textStart = i;
+            break;
+          }
+          flush(i);
+          if (seq.sgr) applySgr(style, seq.params);
+          i = seq.next;
+          textStart = i;
+        } else {
+          i += 1;
+        }
+      }
+      flush(bytes.length);
+      return { spans, endStyle: style };
+    }
+
+    const els = {
+      status: document.getElementById("status"),
+      statusText: document.getElementById("statusText"),
+      banner: document.getElementById("banner"),
+      toolbar: document.getElementById("toolbar"),
+      btnToggleToolbar: document.getElementById("btnToggleToolbar"),
+      summaryPort: document.getElementById("summaryPort"),
+      summaryBaud: document.getElementById("summaryBaud"),
+      tabBar: document.getElementById("tabBar"),
+      pageView: document.getElementById("pageView"),
+      pagePlot: document.getElementById("pagePlot"),
+      plotCanvas: document.getElementById("plotCanvas"),
+      plotChannels: document.getElementById("plotChannels"),
+      plotDelimCustom: document.getElementById("plotDelimCustom"),
+      plotPrefixText: document.getElementById("plotPrefixText"),
+      plotRules: document.getElementById("plotRules"),
+      pageBle: document.getElementById("pageBle"),
+      bleInnerTabs: document.getElementById("bleInnerTabs"),
+      bleScanPage: document.getElementById("bleScanPage"),
+      bleSlavePage: document.getElementById("bleSlavePage"),
+      bleListSec: document.getElementById("bleListSec"),
+      bleScanHint: document.getElementById("bleScanHint"),
+      bleManualMac: document.getElementById("bleManualMac"),
+      btnBleManualConn: document.getElementById("btnBleManualConn"),
+      bleScanList: document.getElementById("bleScanList"),
+      bleAdvPanel: document.getElementById("bleAdvPanel"),
+      bleSlaveBody: document.getElementById("bleSlaveBody"),
+      btnPick: document.getElementById("btnPick"),
+      btnRefresh: document.getElementById("btnRefresh"),
+      btnDisconnect: document.getElementById("btnDisconnect"),
+      portList: document.getElementById("portList"),
+      baudRate: document.getElementById("baudRate"),
+      dataBits: document.getElementById("dataBits"),
+      stopBits: document.getElementById("stopBits"),
+      parity: document.getElementById("parity"),
+      flowControl: document.getElementById("flowControl"),
+      paramHint: document.getElementById("paramHint"),
+      modeSeg: document.getElementById("modeSeg"),
+      btnClear: document.getElementById("btnClear"),
+      btnBottom: document.getElementById("btnBottom"),
+      btnExport: document.getElementById("btnExport"),
+      countHint: document.getElementById("countHint"),
+      log: document.getElementById("log"),
+      history: document.getElementById("history"),
+      sendInput: document.getElementById("sendInput"),
+      appendCrlf: document.getElementById("appendCrlf"),
+      parseAnsi: document.getElementById("parseAnsi"),
+      showTimestamp: document.getElementById("showTimestamp"),
+      saveToFile: document.getElementById("saveToFile"),
+      saveFileHint: document.getElementById("saveFileHint"),
+      btnSend: document.getElementById("btnSend"),
+      toast: document.getElementById("toast"),
+      blePeerLogMenu: document.getElementById("blePeerLogMenu")
+    };
+
+    const settings = {
+      baudRate: 921600,
+      dataBits: 8,
+      stopBits: 1,
+      parity: "none",
+      flowControl: "none",
+      displayMode: "ascii",
+      appendCRLF: true,
+      parseAnsi: true,
+      showTimestamp: true,
+      plotChannels: "auto",
+      plotDelim: "comma",
+      plotDelimCustom: "",
+      plotPrefixMode: "off",
+      plotPrefix: "",
+      sendHistory: []
+    };
+
+    let ports = [];
+    let activePort = null;
+    let reader = null;
+    let writer = null;
+    let keepReading = false;
+    let closing = false;
+    let rxBuffer = new Uint8Array(0);
+    let rxTimer = 0;
+    let logEntries = [];
+    let stickToBottom = true;
+    let toastTimer = 0;
+    let rxColorState = defaultStyle();
+    let fileWritable = null;
+    let fileTask = Promise.resolve();
+    let plotBuf = new Uint8Array(0);
+    let plotTimer = 0;
+    let plotSeries = [[], [], [], []];
+    let plotActive = 0;
+    let plotRaf = 0;
+    let plotView = { auto: true, x0: 0, x1: PLOT_MAX - 1, y0: -0.6, y1: 0.6 };
+    let plotDrag = null;
+    let currentTab = "view";
+    let bleBuf = new Uint8Array(0);
+    let bleTimer = 0;
+    let bleSendChain = Promise.resolve();
+    const ble = {
+      page: "scan",
+      maxLinks: 5,
+      board: "",
+      uart: "",
+      scanState: "",
+      auth: "off",
+      cli: "",
+      listSec: BLE_LIST_DEFAULT,
+      listTimer: 0,
+      listIncoming: [],
+      listSettle: 0,
+      devices: [],
+      connecting: null,
+      connWatch: 0,
+      boardWatch: 0,
+      peers: [],
+      profileMac: "",
+      handshakeOn: false,
+      showLogTs: false,
+      showLogMac: false,
+      logs: [],
+      manualMac: "",
+      advDump: { mac: "", name: "", waiting: false, phase: "", advHex: "", scanHex: "" }
+    };
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        Object.assign(settings, saved);
+        if (!Array.isArray(settings.sendHistory)) settings.sendHistory = [];
+        settings.sendHistory = settings.sendHistory.slice(0, HISTORY_MAX);
+        if (typeof settings.parseAnsi !== "boolean") settings.parseAnsi = true;
+        if (typeof settings.showTimestamp !== "boolean") settings.showTimestamp = true;
+        if (!["auto", "1", "2", "3", "4"].includes(String(settings.plotChannels))) settings.plotChannels = "auto";
+        if (!["comma", "semicolon", "space", "custom"].includes(settings.plotDelim)) settings.plotDelim = "comma";
+        if (!["off", "include", "exclude"].includes(settings.plotPrefixMode)) settings.plotPrefixMode = "off";
+        if (typeof settings.plotDelimCustom !== "string") settings.plotDelimCustom = "";
+        if (typeof settings.plotPrefix !== "string") settings.plotPrefix = "";
+      } catch (_) {}
+    }
+
+    function saveSettings() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        baudRate: settings.baudRate,
+        dataBits: settings.dataBits,
+        stopBits: settings.stopBits,
+        parity: settings.parity,
+        flowControl: settings.flowControl,
+        displayMode: settings.displayMode,
+        appendCRLF: settings.appendCRLF,
+        parseAnsi: settings.parseAnsi,
+        showTimestamp: settings.showTimestamp,
+        plotChannels: settings.plotChannels,
+        plotDelim: settings.plotDelim,
+        plotDelimCustom: settings.plotDelimCustom,
+        plotPrefixMode: settings.plotPrefixMode,
+        plotPrefix: settings.plotPrefix,
+        sendHistory: settings.sendHistory
+      }));
+    }
+
+    function toast(msg, err) {
+      els.toast.textContent = msg;
+      els.toast.className = "toast show" + (err ? " err" : "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2800);
+    }
+
+    function concatBytes(a, b) {
+      const out = new Uint8Array(a.length + b.length);
+      out.set(a, 0);
+      out.set(b, a.length);
+      return out;
+    }
+
+    function formatTs(d) {
+      const p = (n, w = 2) => String(n).padStart(w, "0");
+      return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+    }
+
+    function suggestedFileName() {
+      const now = new Date();
+      const p = (n, w = 2) => String(n).padStart(w, "0");
+      return `slim_scom_${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}_${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.txt`;
+    }
+
+    function formatLogLine(entry) {
+      const body = `${entry.dir}  ${formatPayload(entry.bytes)}`;
+      return settings.showTimestamp ? `${formatTs(entry.t)}  ${body}` : body;
+    }
+
+    function setSaveFileHint(text) {
+      els.saveFileHint.textContent = text || "";
+    }
+
+    function enqueueFileLine(entry) {
+      if (!fileWritable) return;
+      const line = formatLogLine(entry) + "\n";
+      const stream = fileWritable;
+      fileTask = fileTask.then(() => {
+        if (fileWritable !== stream) return;
+        return stream.write(line);
+      }).catch((err) => failFileSave(err));
+    }
+
+    async function failFileSave(err) {
+      const stream = fileWritable;
+      fileWritable = null;
+      if (stream) {
+        try { await stream.close(); } catch (_) {}
+      }
+      els.saveToFile.checked = false;
+      setSaveFileHint("");
+      toast((err && err.message) || "写入文件失败", true);
+    }
+
+    async function startFileSave() {
+      if (!window.showSaveFilePicker) {
+        els.saveToFile.checked = false;
+        toast("当前浏览器不支持保存到文件", true);
+        return;
+      }
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: suggestedFileName(),
+          types: [{ description: "文本文件", accept: { "text/plain": [".txt"] } }]
+        });
+        fileWritable = await handle.createWritable();
+        fileTask = Promise.resolve();
+        setSaveFileHint("正在写入");
+        toast("已开始保存到文件");
+      } catch (err) {
+        els.saveToFile.checked = false;
+        setSaveFileHint("");
+        if (err && err.name !== "AbortError") toast(err.message || "无法创建文件", true);
+      }
+    }
+
+    async function stopFileSave() {
+      const stream = fileWritable;
+      fileWritable = null;
+      setSaveFileHint("");
+      els.saveToFile.checked = false;
+      try { await fileTask; } catch (_) {}
+      if (stream) {
+        try { await stream.close(); } catch (_) {}
+      }
+    }
+
+    function bytesToHex(bytes) {
+      const parts = new Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) parts[i] = bytes[i].toString(16).padStart(2, "0").toUpperCase();
+      return parts.join(" ");
+    }
+
+    function bytesToAscii(bytes) {
+      if (settings.parseAnsi) {
+        return parseAnsi(bytes, defaultStyle()).spans.map((s) => s.text).join("");
+      }
+      return sanitizeText(bytes);
+    }
+
+    function formatPayload(bytes) {
+      return settings.displayMode === "hex" ? bytesToHex(bytes) : bytesToAscii(bytes);
+    }
+
+    function fillPayload(el, bytes, startStyle) {
+      el.textContent = "";
+      if (settings.displayMode === "hex") {
+        el.textContent = bytesToHex(bytes);
+        return;
+      }
+      if (!settings.parseAnsi) {
+        el.textContent = sanitizeText(bytes);
+        return;
+      }
+      const { spans } = parseAnsi(bytes, startStyle || defaultStyle());
+      for (const span of spans) {
+        if (!span.text) continue;
+        const node = document.createElement("span");
+        node.textContent = span.text;
+        const css = styleToCss(span.style);
+        if (css) node.style.cssText = css;
+        el.appendChild(node);
+      }
+    }
+
+    function consumeEol(buf, i) {
+      if (i >= buf.length) return i;
+      if (buf[i] === 0x0D) return i + 1 < buf.length && buf[i + 1] === 0x0A ? i + 2 : i + 1;
+      if (buf[i] === 0x0A) return i + 1 < buf.length && buf[i + 1] === 0x0D ? i + 2 : i + 1;
+      return i;
+    }
+
+    function skipEols(buf, i) {
+      while (i < buf.length && (buf[i] === 0x0A || buf[i] === 0x0D)) {
+        if (buf[i] === 0x0D && i + 1 >= buf.length) break;
+        i = consumeEol(buf, i);
+      }
+      return i;
+    }
+
+    function stripTrailingEol(buf) {
+      let end = buf.length;
+      while (end > 0 && (buf[end - 1] === 0x0A || buf[end - 1] === 0x0D)) end -= 1;
+      return buf.subarray(0, end);
+    }
+
+    function extractAsciiLines(buf) {
+      const lines = [];
+      let start = 0;
+      let i = 0;
+      while (i < buf.length) {
+        const b = buf[i];
+        if (b !== 0x0A && b !== 0x0D) {
+          i += 1;
+          continue;
+        }
+        if (b === 0x0D && i + 1 >= buf.length) break;
+        const line = buf.slice(start, i);
+        if (line.length) lines.push(line);
+        i = skipEols(buf, consumeEol(buf, i));
+        start = i;
+      }
+      return { lines, rest: buf.slice(start) };
+    }
+
+    function portLabel(port, index) {
+      const info = port.getInfo ? port.getInfo() : {};
+      const vid = info.usbVendorId != null ? info.usbVendorId.toString(16).toUpperCase().padStart(4, "0") : "";
+      const pid = info.usbProductId != null ? info.usbProductId.toString(16).toUpperCase().padStart(4, "0") : "";
+      if (vid && pid) {
+        const key = `${vid}:${pid}`;
+        const name = USB_NAMES[key] || "USB 串口";
+        return `${name} · ${key}`;
+      }
+      return `串口 ${index + 1}`;
+    }
+
+    function setConnectedUi(on) {
+      els.status.classList.toggle("ok", on);
+      els.statusText.textContent = on ? "已连接" : "未连接";
+      els.btnDisconnect.disabled = !on;
+      els.btnSend.disabled = !on;
+      const controls = [els.baudRate, els.dataBits, els.stopBits, els.parity, els.flowControl];
+      controls.forEach((el) => { el.disabled = on; });
+      els.paramHint.textContent = on ? "改参数请先断开" : "";
+      renderPorts();
+      updateToolbarSummary();
+      renderBleWorkspace();
+    }
+
+    function updateToolbarSummary() {
+      if (activePort) {
+        const idx = Math.max(0, ports.indexOf(activePort));
+        els.summaryPort.textContent = portLabel(activePort, idx);
+      } else {
+        els.summaryPort.textContent = "未连接串口";
+      }
+      els.summaryBaud.textContent = String(els.baudRate.value || settings.baudRate);
+    }
+
+    function setToolbarCollapsed(collapsed) {
+      els.toolbar.classList.toggle("collapsed", collapsed);
+      const label = collapsed ? "展开选项" : "收起选项";
+      els.btnToggleToolbar.title = label;
+      els.btnToggleToolbar.setAttribute("aria-label", label);
+      updateToolbarSummary();
+    }
+
+    function switchTab(name) {
+      const prev = currentTab;
+      currentTab = name;
+      els.tabBar.querySelectorAll("[data-tab]").forEach((btn) => {
+        btn.classList.toggle("on", btn.dataset.tab === name);
+      });
+      els.pageView.classList.toggle("on", name === "view");
+      els.pagePlot.classList.toggle("on", name === "plot");
+      els.pageBle.classList.toggle("on", name === "ble");
+      if (name === "view" && stickToBottom) {
+        requestAnimationFrame(() => { els.log.scrollTop = els.log.scrollHeight; });
+      }
+      if (name === "plot") {
+        requestAnimationFrame(() => { resizePlot(); drawPlot(); });
+      }
+      if (name === "ble" && prev !== "ble") {
+        if (activePort && bleSessionOk()) refreshBleQueries({ startScan: false });
+        else {
+          restoreBleSubPage();
+          if (activePort) handshakeBle();
+        }
+      }
+      if (name !== "ble") {
+        if (prev === "ble") clearBleAdvPanel();
+        hideBlePeerLogMenu();
+        stopBleListPoll();
+      }
+    }
+
+    function plotDelimValue() {
+      if (settings.plotDelim === "comma") return ",";
+      if (settings.plotDelim === "semicolon") return ";";
+      if (settings.plotDelim === "space") return " ";
+      return settings.plotDelimCustom || ",";
+    }
+
+    function splitPlotFields(line) {
+      const delim = plotDelimValue();
+      if (settings.plotDelim === "space" || delim === " ") {
+        return line.trim().split(/\s+/).filter(Boolean);
+      }
+      if (!delim) return [line.trim()].filter(Boolean);
+      return line.split(delim).map((s) => s.trim()).filter((s) => s.length);
+    }
+
+    function parsePlotNumbers(fields) {
+      const nums = [];
+      for (let i = 0; i < fields.length; i++) {
+        const n = Number(fields[i]);
+        if (Number.isFinite(n)) nums.push(n);
+      }
+      return nums;
+    }
+
+    function ingestPlotLine(text) {
+      if (!text) return;
+      const mode = settings.plotPrefixMode;
+      const prefix = settings.plotPrefix;
+      if (mode === "include") {
+        if (prefix && !text.startsWith(prefix)) return;
+        if (prefix) text = text.slice(prefix.length).replace(/^[\s:：]+/, "");
+      } else if (mode === "exclude") {
+        if (prefix && text.startsWith(prefix)) return;
+      }
+      const nums = parsePlotNumbers(splitPlotFields(text));
+      if (!nums.length) return;
+      let n = settings.plotChannels === "auto" ? nums.length : Number(settings.plotChannels);
+      n = Math.max(1, Math.min(4, n));
+      plotActive = n;
+      for (let i = 0; i < 4; i++) {
+        plotSeries[i].push(i < n && i < nums.length ? nums[i] : NaN);
+        if (plotSeries[i].length > PLOT_MAX) plotSeries[i].shift();
+      }
+      requestPlotDraw();
+    }
+
+    function bytesToPlotText(bytes) {
+      return parseAnsi(bytes, defaultStyle()).spans.map((s) => s.text).join("");
+    }
+
+    function flushPlot() {
+      plotTimer = 0;
+      if (!plotBuf.length) return;
+      const line = stripTrailingEol(plotBuf);
+      plotBuf = new Uint8Array(0);
+      if (line.length) ingestPlotLine(bytesToPlotText(line));
+    }
+
+    function ingestPlotBytes(chunk) {
+      plotBuf = concatBytes(plotBuf, chunk);
+      const { lines, rest } = extractAsciiLines(plotBuf);
+      lines.forEach((line) => ingestPlotLine(bytesToPlotText(line)));
+      plotBuf = rest;
+      if (plotBuf.length) {
+        clearTimeout(plotTimer);
+        plotTimer = setTimeout(flushPlot, FLUSH_MS);
+      } else {
+        clearTimeout(plotTimer);
+        plotTimer = 0;
+      }
+    }
+
+    function requestPlotDraw() {
+      if (plotRaf) return;
+      plotRaf = requestAnimationFrame(() => {
+        plotRaf = 0;
+        if (els.pagePlot.classList.contains("on")) drawPlot();
+      });
+    }
+
+    function resizePlot() {
+      const canvas = els.plotCanvas;
+      const wrap = canvas.parentElement;
+      const w = Math.max(1, wrap.clientWidth);
+      const h = Math.max(1, wrap.clientHeight);
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = w + "px";
+      canvas.style.height = h + "px";
+    }
+
+    function plotLayout() {
+      const canvas = els.plotCanvas;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+      const padL = 52;
+      const padR = 16;
+      const padT = 12;
+      const padB = 36;
+      return { w, h, padL, padR, padT, padB, plotW: w - padL - padR, plotH: h - padT - padB };
+    }
+
+    function computeAutoYRange(x0, x1) {
+      let ymin = Infinity;
+      let ymax = -Infinity;
+      const i0 = Math.max(0, Math.floor(x0));
+      const i1 = Math.min(PLOT_MAX - 1, Math.ceil(x1));
+      for (let c = 0; c < plotActive; c++) {
+        const s = plotSeries[c];
+        const last = Math.min(s.length - 1, i1);
+        for (let i = i0; i <= last; i++) {
+          if (Number.isFinite(s[i])) {
+            if (s[i] < ymin) ymin = s[i];
+            if (s[i] > ymax) ymax = s[i];
+          }
+        }
+      }
+      if (!Number.isFinite(ymin)) {
+        ymin = -0.6;
+        ymax = 0.6;
+      } else if (ymin === ymax) {
+        ymin -= 1;
+        ymax += 1;
+      } else {
+        const pad = (ymax - ymin) * 0.08;
+        ymin -= pad;
+        ymax += pad;
+      }
+      return { ymin, ymax };
+    }
+
+    function currentPlotRange() {
+      if (plotView.auto) {
+        const y = computeAutoYRange(0, PLOT_MAX - 1);
+        return { x0: 0, x1: PLOT_MAX - 1, ymin: y.ymin, ymax: y.ymax };
+      }
+      return { x0: plotView.x0, x1: plotView.x1, ymin: plotView.y0, ymax: plotView.y1 };
+    }
+
+    function lockPlotView() {
+      if (!plotView.auto) return;
+      const r = currentPlotRange();
+      plotView.auto = false;
+      plotView.x0 = r.x0;
+      plotView.x1 = r.x1;
+      plotView.y0 = r.ymin;
+      plotView.y1 = r.ymax;
+    }
+
+    function clampPlotView() {
+      const maxX = PLOT_MAX - 1;
+      const minXSpan = 8;
+      if (plotView.x1 < plotView.x0) {
+        const t = plotView.x0;
+        plotView.x0 = plotView.x1;
+        plotView.x1 = t;
+      }
+      if (plotView.x1 - plotView.x0 < minXSpan) {
+        const m = (plotView.x0 + plotView.x1) / 2;
+        plotView.x0 = m - minXSpan / 2;
+        plotView.x1 = m + minXSpan / 2;
+      }
+      if (plotView.x1 - plotView.x0 > maxX) {
+        plotView.x0 = 0;
+        plotView.x1 = maxX;
+      }
+      if (plotView.x0 < 0) {
+        plotView.x1 -= plotView.x0;
+        plotView.x0 = 0;
+      }
+      if (plotView.x1 > maxX) {
+        plotView.x0 -= plotView.x1 - maxX;
+        plotView.x1 = maxX;
+      }
+      if (plotView.x0 < 0) plotView.x0 = 0;
+      if (plotView.y1 < plotView.y0) {
+        const t = plotView.y0;
+        plotView.y0 = plotView.y1;
+        plotView.y1 = t;
+      }
+      const minY = Math.max(Math.abs(plotView.y0), Math.abs(plotView.y1), 1) * 1e-6;
+      if (plotView.y1 - plotView.y0 < minY) {
+        const m = (plotView.y0 + plotView.y1) / 2;
+        plotView.y0 = m - minY / 2;
+        plotView.y1 = m + minY / 2;
+      }
+    }
+
+    function resetPlotView() {
+      plotView.auto = true;
+      plotDrag = null;
+      els.plotCanvas.parentElement.classList.remove("dragging");
+      drawPlot();
+    }
+
+    function pointerToPlot(e, layout, r) {
+      const rect = els.plotCanvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const x = r.x0 + (px - layout.padL) / layout.plotW * (r.x1 - r.x0);
+      const y = r.ymax - (py - layout.padT) / layout.plotH * (r.ymax - r.ymin);
+      return { px, py, x, y, inside: px >= layout.padL && px <= layout.padL + layout.plotW && py >= layout.padT && py <= layout.padT + layout.plotH };
+    }
+
+    function drawPlot() {
+      const canvas = els.plotCanvas;
+      const ctx = canvas.getContext("2d");
+      const layout = plotLayout();
+      const { w, h, padL, padR, padT, padB, plotW, plotH } = layout;
+      if (w < 40 || h < 40) return;
+      const dpr = window.devicePixelRatio || 1;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+
+      const r = currentPlotRange();
+      const { x0, x1, ymin, ymax } = r;
+
+      ctx.strokeStyle = "#d1d5db";
+      ctx.fillStyle = "#6b7280";
+      ctx.lineWidth = 1;
+      ctx.font = "11px Segoe UI, Microsoft YaHei, sans-serif";
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(padL, padT + plotH);
+      ctx.lineTo(padL + plotW, padT + plotH);
+      ctx.stroke();
+
+      const yTicks = 6;
+      for (let i = 0; i <= yTicks; i++) {
+        const t = i / yTicks;
+        const yv = ymax - t * (ymax - ymin);
+        const y = padT + t * plotH;
+        ctx.strokeStyle = "#eef0f3";
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = "#6b7280";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(formatPlotTick(yv), padL - 6, y);
+      }
+
+      const xTicks = 5;
+      for (let i = 0; i <= xTicks; i++) {
+        const xv = x0 + (i / xTicks) * (x1 - x0);
+        const x = padL + (i / xTicks) * plotW;
+        ctx.fillStyle = "#6b7280";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(Math.round(xv)), x, padT + plotH + 6);
+      }
+
+      const yToP = (v) => padT + ((ymax - v) / (ymax - ymin)) * plotH;
+      const xToP = (i) => padL + ((i - x0) / (x1 - x0)) * plotW;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, padT, plotW, plotH);
+      ctx.clip();
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin = "round";
+      for (let c = 0; c < plotActive; c++) {
+        const s = plotSeries[c];
+        ctx.strokeStyle = PLOT_COLORS[c];
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < s.length; i++) {
+          if (!Number.isFinite(s[i])) {
+            started = false;
+            continue;
+          }
+          const x = xToP(i);
+          const y = yToP(s[i]);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      const legendN = Math.max(plotActive, 1);
+      const boxW = 92;
+      const boxH = 8 + legendN * 16;
+      let lx = padL + plotW - boxW - 8;
+      let ly = padT + plotH - boxH - 8;
+      if (ly < padT + 8) ly = padT + 8;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillRect(lx, ly, boxW, boxH);
+      ctx.font = "12px Segoe UI, Microsoft YaHei, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      for (let c = 0; c < legendN; c++) {
+        const yy = ly + 12 + c * 16;
+        ctx.fillStyle = PLOT_COLORS[c];
+        ctx.fillRect(lx + 8, yy - 5, 10, 10);
+        ctx.fillStyle = "#1c2333";
+        ctx.fillText("Channel " + (c + 1), lx + 24, yy);
+      }
+    }
+
+    function formatPlotTick(v) {
+      const a = Math.abs(v);
+      if (a >= 100) return v.toFixed(0);
+      if (a >= 10) return v.toFixed(1);
+      if (a >= 1) return v.toFixed(2);
+      return v.toFixed(3);
+    }
+
+    function applyPlotForm() {
+      els.plotChannels.value = String(settings.plotChannels);
+      document.querySelectorAll('input[name="plotDelim"]').forEach((el) => {
+        el.checked = el.value === settings.plotDelim;
+      });
+      document.querySelectorAll('input[name="plotPrefix"]').forEach((el) => {
+        el.checked = el.value === settings.plotPrefixMode;
+      });
+      els.plotDelimCustom.value = settings.plotDelimCustom;
+      els.plotPrefixText.value = settings.plotPrefix;
+      els.plotDelimCustom.disabled = settings.plotDelim !== "custom";
+      const prefixOn = settings.plotPrefixMode !== "off";
+      els.plotPrefixText.disabled = !prefixOn;
+      if (!prefixOn) els.plotPrefixText.placeholder = "prefix text";
+    }
+
+    function bleLineText(bytes) {
+      return parseAnsi(bytes, defaultStyle()).spans.map((s) => s.text).join("");
+    }
+
+    function normalizeBleLine(text) {
+      let s = String(text || "").replace(/\s+$/, "");
+      s = s.replace(/^(?:dongle>\s*)+/i, "");
+      s = s.replace(/^[DIWE] \(\d+\) [^:]+:\s*/, "");
+      return s;
+    }
+
+    function bleIsHex(peer) {
+      return peer && peer.encoding === "hex";
+    }
+
+    function blePeerByMac(mac) {
+      const key = String(mac || "").toUpperCase();
+      return ble.peers.find((p) => p.mac === key) || null;
+    }
+
+    function bleActivePeer() {
+      if (ble.page !== "scan") return blePeerByMac(ble.page);
+      return null;
+    }
+
+    function bleAuthOk() {
+      return ble.auth === "off" || ble.auth === "ok";
+    }
+
+    function bleCliOk() {
+      return ble.cli === "line";
+    }
+
+    function bleSessionOk() {
+      return bleAuthOk() && bleCliOk();
+    }
+
+    function bleCmdMac(mac, rest) {
+      return `ble ${String(mac).toUpperCase()} ${rest}`;
+    }
+
+    function clearBleTimer(key) {
+      if (ble[key]) {
+        clearTimeout(ble[key]);
+        ble[key] = 0;
+      }
+    }
+
+    function formatGattLabel(uuid, role) {
+      const unknown = role === "char" ? "Unknown Characteristic" : "Unknown Service";
+      if (typeof describeGattUuid === "function") {
+        const d = describeGattUuid(uuid);
+        const title = d.name || unknown;
+        return d.paren ? `${title}  (${d.paren})` : title;
+      }
+      const raw = String(uuid || "");
+      return raw ? `${unknown}  (${raw})` : unknown;
+    }
+
+    function bleAdvTypeName(flags) {
+      const n = Number(flags);
+      if (!Number.isFinite(n) || n === 0xFF) return "--";
+      return BLE_ADV_TYPES[(n >> 1) & 0x7F] || "--";
+    }
+
+    function bleAdvConnectable(flags) {
+      const n = Number(flags);
+      if (!Number.isFinite(n) || n === 0xFF) return true;
+      const t = (n >> 1) & 0x7F;
+      return t !== 2 && t !== 3;
+    }
+
+    function emptyBleAdvDump() {
+      return { mac: "", name: "", waiting: false, phase: "", advHex: "", scanHex: "" };
+    }
+
+    function clearBleAdvPanel() {
+      ble.advDump = emptyBleAdvDump();
+      renderBleAdvPanel();
+    }
+
+    function parseBleAdHex(hex) {
+      const clean = String(hex || "").replace(/\s+/g, "").toUpperCase();
+      if (!clean || clean === "--") return [];
+      const bytes = [];
+      const src = clean.length % 2 ? `0${clean}` : clean;
+      for (let i = 0; i < src.length; i += 2) bytes.push(parseInt(src.slice(i, i + 2), 16));
+      const recs = [];
+      let i = 0;
+      while (i < bytes.length) {
+        const len = bytes[i];
+        if (len === 0) {
+          i += 1;
+          continue;
+        }
+        if (i + 1 + len > bytes.length) {
+          recs.push({ raw: bytes.slice(i) });
+          break;
+        }
+        recs.push({
+          len,
+          type: bytes[i + 1],
+          value: bytes.slice(i + 2, i + 1 + len)
+        });
+        i += 1 + len;
+      }
+      return recs;
+    }
+
+    function hexBytes(arr) {
+      return arr.map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+    }
+
+    const BLE_AD_UUID16 = {
+      0x1800: "Generic Access",
+      0x1801: "Generic Attribute",
+      0x1802: "Immediate Alert",
+      0x1803: "Link Loss",
+      0x1804: "Tx Power",
+      0x1805: "Current Time",
+      0x180A: "Device Information",
+      0x180D: "Heart Rate",
+      0x180F: "Battery",
+      0x1810: "Blood Pressure",
+      0x1812: "HID",
+      0x1813: "Scan Parameters",
+      0x1815: "Automation IO",
+      0x181A: "Environmental Sensing",
+      0x181C: "User Data",
+      0x1826: "Fitness Machine",
+      0x1827: "Mesh Provisioning",
+      0x1828: "Mesh Proxy",
+      0x1844: "Volume Control",
+      0x1848: "Media Control",
+      0x184E: "Audio Stream Control",
+      0x1850: "Published Audio Capabilities",
+      0xFE2C: "Google",
+      0xFE95: "Xiaomi"
+    };
+
+    const BLE_AD_APPEARANCE = {
+      0x0000: "Unknown",
+      0x0040: "Generic Phone",
+      0x0080: "Generic Computer",
+      0x00C0: "Generic Watch",
+      0x00C1: "Sports Watch",
+      0x0140: "Generic Display",
+      0x0180: "Generic Remote Control",
+      0x0200: "Generic Tag",
+      0x0240: "Generic Keyring",
+      0x0280: "Generic Media Player",
+      0x0300: "Generic Thermometer",
+      0x0340: "Generic Heart Rate Sensor",
+      0x0341: "Heart Rate Belt",
+      0x0380: "Generic Blood Pressure",
+      0x03C0: "Generic HID",
+      0x03C1: "Keyboard",
+      0x03C2: "Mouse",
+      0x03C3: "Joystick",
+      0x03C4: "Gamepad",
+      0x03C9: "Touchpad",
+      0x0400: "Generic Glucose Meter",
+      0x0440: "Generic Running Walking Sensor",
+      0x0480: "Generic Cycling",
+      0x0C40: "Generic Pulse Oximeter",
+      0x0C80: "Generic Weight Scale",
+      0x1440: "Generic Outdoor Sports"
+    };
+
+    function u16le(bytes, i) {
+      return bytes[i] | (bytes[i + 1] << 8);
+    }
+
+    function u32le(bytes, i) {
+      return (bytes[i] | (bytes[i + 1] << 8) | (bytes[i + 2] << 16) | (bytes[i + 3] << 24)) >>> 0;
+    }
+
+    function fmtUuid16(n) {
+      const hex = `0x${n.toString(16).padStart(4, "0").toUpperCase()}`;
+      return BLE_AD_UUID16[n] ? `${hex} ${BLE_AD_UUID16[n]}` : hex;
+    }
+
+    function fmtUuid32(n) {
+      return `0x${n.toString(16).padStart(8, "0").toUpperCase()}`;
+    }
+
+    function fmtUuid128(bytes) {
+      if (bytes.length !== 16) return "";
+      const r = bytes.slice().reverse().map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+      return `${r.slice(0, 8)}-${r.slice(8, 12)}-${r.slice(12, 16)}-${r.slice(16, 20)}-${r.slice(20)}`;
+    }
+
+    function decodeUuidList(bytes, width) {
+      if (!bytes.length || bytes.length % width !== 0) return "";
+      const parts = [];
+      for (let i = 0; i < bytes.length; i += width) {
+        if (width === 2) parts.push(fmtUuid16(u16le(bytes, i)));
+        else if (width === 4) parts.push(fmtUuid32(u32le(bytes, i)));
+        else {
+          const s = fmtUuid128(bytes.slice(i, i + 16));
+          if (!s) return "";
+          parts.push(s);
+        }
+      }
+      return parts.join(", ");
+    }
+
+    function decodeUtf8Name(bytes) {
+      if (!bytes.length) return "";
+      try {
+        const s = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+        if (!s || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(s)) return "";
+        return s;
+      } catch {
+        return "";
+      }
+    }
+
+    function fmtMsNumber(ms) {
+      const r = Math.round(ms * 1000) / 1000;
+      return String(r);
+    }
+
+    function decodeAddr(bytes) {
+      if (bytes.length !== 6) return "";
+      return bytes.slice().reverse().map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(":");
+    }
+
+    function decodeAddrList(bytes) {
+      if (!bytes.length || bytes.length % 6 !== 0) return "";
+      const parts = [];
+      for (let i = 0; i < bytes.length; i += 6) {
+        const s = decodeAddr(bytes.slice(i, i + 6));
+        if (!s) return "";
+        parts.push(s);
+      }
+      return parts.join(", ");
+    }
+
+    function decodeBleAdValue(type, value) {
+      const v = value || [];
+      switch (type) {
+        case 0x01: {
+          if (!v.length) return "";
+          const f = v[0];
+          const bits = [];
+          if (f & 0x01) bits.push("LE Limited Discoverable");
+          if (f & 0x02) bits.push("LE General Discoverable");
+          if (f & 0x04) bits.push("BR/EDR Not Supported");
+          if (f & 0x08) bits.push("Simultaneous LE+BR/EDR Controller");
+          if (f & 0x10) bits.push("Simultaneous LE+BR/EDR Host");
+          return bits.join(", ");
+        }
+        case 0x02:
+        case 0x03:
+        case 0x14:
+          return decodeUuidList(v, 2);
+        case 0x04:
+        case 0x05:
+        case 0x1F:
+          return decodeUuidList(v, 4);
+        case 0x06:
+        case 0x07:
+        case 0x15:
+          return decodeUuidList(v, 16);
+        case 0x08:
+        case 0x09:
+        case 0x30:
+          return decodeUtf8Name(v);
+        case 0x0A: {
+          if (v.length !== 1) return "";
+          const n = v[0] > 127 ? v[0] - 256 : v[0];
+          return `${n} dBm`;
+        }
+        case 0x12: {
+          if (v.length !== 4) return "";
+          const minU = u16le(v, 0);
+          const maxU = u16le(v, 2);
+          const minS = minU === 0xFFFF ? "--" : fmtMsNumber(minU * 1.25);
+          const maxS = maxU === 0xFFFF ? "--" : fmtMsNumber(maxU * 1.25);
+          if (minS === "--" || maxS === "--") return `${minS} to ${maxS} ms`;
+          return `${minS}-${maxS} ms`;
+        }
+        case 0x16: {
+          if (v.length < 2) return "";
+          const uuid = fmtUuid16(u16le(v, 0));
+          const rest = hexBytes(v.slice(2));
+          return rest ? `${uuid} + ${rest}` : uuid;
+        }
+        case 0x17:
+        case 0x18:
+          return decodeAddrList(v);
+        case 0x19: {
+          if (v.length !== 2) return "";
+          const n = u16le(v, 0);
+          const hex = `0x${n.toString(16).padStart(4, "0").toUpperCase()}`;
+          return BLE_AD_APPEARANCE[n] ? `${hex} ${BLE_AD_APPEARANCE[n]}` : hex;
+        }
+        case 0x1A: {
+          if (v.length !== 2) return "";
+          return `${fmtMsNumber(u16le(v, 0) * 0.625)} ms`;
+        }
+        case 0x1B: {
+          if (v.length !== 7) return "";
+          const mac = decodeAddr(v.slice(0, 6));
+          if (!mac) return "";
+          const kind = v[6] === 0 ? "Public" : v[6] === 1 ? "Random" : `type ${v[6]}`;
+          return `${mac} ${kind}`;
+        }
+        case 0x20: {
+          if (v.length < 4) return "";
+          const uuid = fmtUuid32(u32le(v, 0));
+          const rest = hexBytes(v.slice(4));
+          return rest ? `${uuid} + ${rest}` : uuid;
+        }
+        case 0x21: {
+          if (v.length < 16) return "";
+          const uuid = fmtUuid128(v.slice(0, 16));
+          if (!uuid) return "";
+          const rest = hexBytes(v.slice(16));
+          return rest ? `${uuid} + ${rest}` : uuid;
+        }
+        case 0x2F: {
+          if (v.length !== 4) return "";
+          return `${fmtMsNumber(u32le(v, 0) * 0.625)} ms`;
+        }
+        default:
+          return "";
+      }
+    }
+
+    function makeBleAdTable(recs) {
+      const table = document.createElement("table");
+      table.className = "ble-adv-table";
+      const cols = document.createElement("colgroup");
+      ["ble-adv-len", "ble-adv-type", "ble-adv-val"].forEach((name) => {
+        const col = document.createElement("col");
+        col.className = name;
+        cols.appendChild(col);
+      });
+      table.appendChild(cols);
+      const head = document.createElement("tr");
+      ["LEN", "TYPE", "VALUE"].forEach((h) => {
+        const th = document.createElement("th");
+        th.textContent = h;
+        head.appendChild(th);
+      });
+      table.appendChild(head);
+      recs.forEach((rec) => {
+        const tr = document.createElement("tr");
+        const a = document.createElement("td");
+        const b = document.createElement("td");
+        const c = document.createElement("td");
+        if (rec.raw) {
+          a.textContent = "";
+          b.textContent = "raw";
+          c.textContent = hexBytes(rec.raw);
+        } else {
+          a.textContent = String(rec.len);
+          b.textContent = rec.type.toString(16).padStart(2, "0").toUpperCase();
+          const hex = hexBytes(rec.value);
+          const decoded = decodeBleAdValue(rec.type, rec.value);
+          c.textContent = decoded ? `${hex} (${decoded})` : hex;
+        }
+        tr.appendChild(a);
+        tr.appendChild(b);
+        tr.appendChild(c);
+        table.appendChild(tr);
+      });
+      return table;
+    }
+
+    function renderBleAdvPanel() {
+      const root = els.bleAdvPanel;
+      if (!root) return;
+      root.innerHTML = "";
+      const dump = ble.advDump;
+      if (!dump.mac) return;
+      const title = document.createElement("div");
+      title.className = "ble-adv-title";
+      title.textContent = dump.name || dump.mac;
+      const sub = document.createElement("div");
+      sub.className = "ble-adv-sub";
+      sub.textContent = dump.mac;
+      root.appendChild(title);
+      root.appendChild(sub);
+      const advRecs = parseBleAdHex(dump.advHex);
+      if (advRecs.length) {
+        const lab = document.createElement("div");
+        lab.className = "ble-adv-sec";
+        lab.textContent = "adv";
+        root.appendChild(lab);
+        root.appendChild(makeBleAdTable(advRecs));
+      }
+      const scanRecs = parseBleAdHex(dump.scanHex);
+      if (scanRecs.length) {
+        const lab = document.createElement("div");
+        lab.className = "ble-adv-sec";
+        lab.textContent = "scan";
+        root.appendChild(lab);
+        root.appendChild(makeBleAdTable(scanRecs));
+      }
+    }
+
+    function requestBleAdvDump(dev) {
+      const mac = String(dev.mac || "").toUpperCase();
+      if (!mac || !activePort || !bleSessionOk()) return;
+      ble.advDump = {
+        mac,
+        name: dev.name || mac,
+        waiting: true,
+        phase: "mac",
+        advHex: "",
+        scanHex: ""
+      };
+      renderBleAdvPanel();
+      sendBleCmd(`ble adv data ${mac}`);
+    }
+
+    function ingestBleAdvDumpLine(line) {
+      const dump = ble.advDump;
+      if (!dump.mac || !dump.waiting) return false;
+      if (/^adv data not found$/i.test(line) || /^usage: ble adv data/i.test(line)) {
+        dump.waiting = false;
+        dump.phase = "";
+        dump.advHex = "";
+        dump.scanHex = "";
+        renderBleAdvPanel();
+        return true;
+      }
+      const macLine = line.match(new RegExp(`^(${BLE_MAC_RE})$`, "i"));
+      if (macLine) {
+        if (macLine[1].toUpperCase() !== dump.mac) return false;
+        dump.phase = "data";
+        return true;
+      }
+      if (dump.phase !== "data") return false;
+      let m = line.match(/^adv:\s*(\S+)\s*$/i);
+      if (m) {
+        dump.advHex = /^(--)?$/i.test(m[1]) ? "" : m[1];
+        renderBleAdvPanel();
+        return true;
+      }
+      m = line.match(/^scan:\s*(\S+)\s*$/i);
+      if (m) {
+        dump.scanHex = /^(--)?$/i.test(m[1]) ? "" : m[1];
+        dump.waiting = false;
+        dump.phase = "";
+        renderBleAdvPanel();
+        return true;
+      }
+      return false;
+    }
+
+    function bleAdvIconSvg() {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.71 7.71 12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29M13 5.83l1.88 1.88L13 9.59zm1.88 10.46L13 18.17v-3.76z"/></svg>';
+    }
+
+    function setupBleNameMarquee(clip, text) {
+      clip.textContent = "";
+      const track = document.createElement("div");
+      track.className = "ble-dev-name-track";
+      const first = document.createElement("span");
+      first.textContent = text;
+      track.appendChild(first);
+      clip.appendChild(track);
+      requestAnimationFrame(() => {
+        if (first.scrollWidth <= clip.clientWidth + 1) return;
+        const copy = document.createElement("span");
+        copy.textContent = text;
+        copy.setAttribute("aria-hidden", "true");
+        track.appendChild(copy);
+        track.classList.add("ble-dev-name-scroll");
+      });
+    }
+
+    function sendBleCmd(cmd) {
+      bleSendChain = bleSendChain.then(async () => {
+        if (!writer || !activePort) throw new Error("请先连接串口");
+        const bytes = new TextEncoder().encode(cmd + "\r\n");
+        await writer.write(bytes);
+        pushLog("TX", bytes);
+      }).catch((err) => {
+        toast((err && err.message) || "发送失败", true);
+      });
+      return bleSendChain;
+    }
+
+    function parseHexPayload(text) {
+      const compact = String(text || "").replace(/\s+/g, "");
+      if (!compact) return { error: "请输入十六进制" };
+      if (!/^[0-9A-Fa-f]+$/.test(compact)) return { error: "含非法十六进制字符" };
+      const padded = compact.length % 2 ? "0" + compact : compact;
+      return { hex: padded.toUpperCase() };
+    }
+
+    function formatBleHex(raw) {
+      const compact = String(raw || "").replace(/\s+/g, "");
+      if (!compact || !/^[0-9A-Fa-f]+$/.test(compact)) return String(raw || "");
+      const padded = compact.length % 2 ? "0" + compact : compact;
+      const parts = [];
+      for (let i = 0; i < padded.length; i += 2) parts.push(padded.substr(i, 2).toUpperCase());
+      return parts.join(" ");
+    }
+
+    function bleHasWrite(ch) {
+      return ch.props.includes("write") || ch.props.includes("write_nr");
+    }
+
+    function makeBlePeer(mac, name) {
+      return {
+        mac: String(mac || "").toUpperCase(),
+        name: name || "",
+        status: "discovering",
+        encoding: "ascii",
+        services: [],
+        chars: [],
+        selectedHandle: "",
+        notifyOn: new Set(),
+        indicateOn: new Set(),
+        expectedChars: 0,
+        profileIdle: 0,
+        conn: { intervalMs: 0, latency: 0, timeoutMs: 0, mtu: 0 }
+      };
+    }
+
+    function ensureBlePeer(mac, name) {
+      let peer = blePeerByMac(mac);
+      if (!peer) {
+        peer = makeBlePeer(mac, name);
+        ble.peers.push(peer);
+      } else if (name) {
+        peer.name = name;
+      }
+      return peer;
+    }
+
+    function bleListAllowed() {
+      return currentTab === "ble" && ble.page === "scan" && !!activePort &&
+        !ble.connecting && bleSessionOk();
+    }
+
+    function stopBleListPoll() {
+      if (ble.listTimer) {
+        clearInterval(ble.listTimer);
+        ble.listTimer = 0;
+      }
+      clearBleTimer("listSettle");
+    }
+
+    function startBleListPoll() {
+      stopBleListPoll();
+      if (!bleListAllowed()) return;
+      sendBleCmd("ble list");
+      ble.listTimer = setInterval(() => {
+        if (bleListAllowed()) sendBleCmd("ble list");
+        else stopBleListPoll();
+      }, Math.max(1, Number(ble.listSec) || BLE_LIST_DEFAULT) * 1000);
+    }
+
+    function handshakeBle() {
+      if (!activePort || !writer) return;
+      ble.handshakeOn = true;
+      ble.board = "";
+      clearBleTimer("boardWatch");
+      ble.boardWatch = setTimeout(() => {
+        ble.boardWatch = 0;
+        if (!ble.board) toast("未收到 ble board，请确认是 NimBLE dongle 且为 Line CLI", true);
+      }, 3000);
+      sendBleCmd("ble board");
+    }
+
+    function refreshBleQueries(opts) {
+      if (!activePort || !bleSessionOk()) return;
+      sendBleCmd("ble status");
+      if (opts && opts.startScan) sendBleCmd("ble scan auto");
+      restoreBleSubPage();
+    }
+
+    function onBleBoard(info) {
+      clearBleTimer("boardWatch");
+      ble.board = info.board;
+      ble.maxLinks = info.links;
+      ble.uart = info.uart;
+      ble.scanState = info.scan;
+      ble.auth = info.auth;
+      ble.cli = info.cli;
+      renderBleWorkspace();
+      if (!bleCliOk()) {
+        stopBleListPoll();
+        toast("BLE 页需要 Line CLI 固件，当前是 " + (ble.cli || "未知"), true);
+        return;
+      }
+      if (!bleAuthOk()) {
+        stopBleListPoll();
+        toast("设备需要认证后才能使用 BLE 页", true);
+        return;
+      }
+      refreshBleQueries({ startScan: true });
+    }
+
+    function restoreBleSubPage() {
+      if (ble.page !== "scan" && !blePeerByMac(ble.page)) {
+        ble.page = "scan";
+      }
+      renderBleWorkspace();
+      if (bleListAllowed()) startBleListPoll();
+      else stopBleListPoll();
+    }
+
+    function clearBlePeersFromStatus() {
+      ble.peers.forEach((p) => { if (p.profileIdle) clearTimeout(p.profileIdle); });
+      ble.peers = [];
+      ble.profileMac = "";
+      if (ble.page !== "scan") ble.page = "scan";
+      restoreBleSubPage();
+    }
+
+    function updateBleScanHint() {
+      const bits = [];
+      if (ble.board) bits.push(ble.board);
+      bits.push(`${ble.peers.length}/${ble.maxLinks}`);
+      if (ble.scanState) bits.push(ble.scanState === "auto" ? "扫描中" : "已停扫");
+      if (ble.devices.length) bits.push(`${ble.devices.length} 台`);
+      if (!bleCliOk()) bits.push(ble.cli === "terminal" ? "Terminal CLI" : "需 Line CLI");
+      else if (!bleAuthOk()) bits.push("待认证");
+      els.bleScanHint.textContent = bits.join(" · ");
+      updateBleManualConnect();
+    }
+
+    function normalizeBleManualMac(raw) {
+      const hex = String(raw || "").toUpperCase().replace(/[^0-9A-F]/g, "").slice(0, 12);
+      const parts = [];
+      for (let i = 0; i < hex.length; i += 2) parts.push(hex.substr(i, 2));
+      return { hex, display: parts.join(":") };
+    }
+
+    function bleManualMacText() {
+      const h = ble.manualMac || "";
+      const parts = [];
+      for (let i = 0; i < h.length; i += 2) parts.push(h.substr(i, 2));
+      return parts.join(":");
+    }
+
+    function updateBleManualConnect() {
+      if (!els.btnBleManualConn) return;
+      const ready = (ble.manualMac || "").length === 12;
+      const mac = bleManualMacText();
+      const busy = !!ble.connecting;
+      const full = ble.peers.length >= ble.maxLinks;
+      const already = ready && !!blePeerByMac(mac);
+      els.btnBleManualConn.disabled = !activePort || !ready || busy || full || already || !bleSessionOk();
+    }
+
+    function onBleManualMacInput() {
+      const el = els.bleManualMac;
+      if (!el) return;
+      const caretHex = el.value.slice(0, el.selectionStart).replace(/[^0-9A-Fa-f]/g, "").length;
+      const norm = normalizeBleManualMac(el.value);
+      ble.manualMac = norm.hex;
+      el.value = norm.display;
+      let pos = 0;
+      let seen = 0;
+      while (pos < el.value.length && seen < caretHex) {
+        if (/[0-9A-F]/i.test(el.value.charAt(pos))) seen++;
+        pos++;
+      }
+      el.setSelectionRange(pos, pos);
+      updateBleManualConnect();
+    }
+
+    function startBleManualConnect() {
+      if (els.btnBleManualConn.disabled) return;
+      startBleConnect(bleManualMacText());
+    }
+
+    function applyBleList(rows) {
+      ble.devices = rows.slice();
+      if (currentTab === "ble" && ble.page === "scan") renderBleScanList();
+      else updateBleScanHint();
+    }
+
+    function scheduleListSettle() {
+      clearBleTimer("listSettle");
+      ble.listSettle = setTimeout(() => {
+        ble.listSettle = 0;
+        applyBleList(ble.listIncoming);
+      }, 350);
+    }
+
+    function renderBleInnerTabs() {
+      const bar = els.bleInnerTabs;
+      bar.innerHTML = "";
+      const scanBtn = document.createElement("button");
+      scanBtn.type = "button";
+      scanBtn.dataset.bleTab = "scan";
+      scanBtn.className = ble.page === "scan" ? "on" : "";
+      scanBtn.textContent = "扫描";
+      bar.appendChild(scanBtn);
+      ble.peers.forEach((peer) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.bleTab = peer.mac;
+        btn.className = peer.mac === ble.page ? "on" : "";
+        btn.textContent = peer.name || peer.mac;
+        btn.title = peer.mac;
+        bar.appendChild(btn);
+      });
+    }
+
+    function renderBleScanList() {
+      const root = els.bleScanList;
+      root.innerHTML = "";
+      if (!ble.devices.length) {
+        const empty = document.createElement("div");
+        empty.className = "ble-scan-empty";
+        empty.textContent = !activePort
+          ? "请先在上方连接串口"
+          : (!bleCliOk()
+            ? "当前固件不是 Line CLI，BLE 页不可用。请改选 Line 后重编烧录。"
+            : (!bleAuthOk() ? "认证通过后才能扫描" : "等待扫描列表…"));
+        root.appendChild(empty);
+        updateBleScanHint();
+        return;
+      }
+      ble.devices.forEach((dev) => {
+        const row = document.createElement("div");
+        const peer = blePeerByMac(dev.mac);
+        const isThis = ble.connecting && ble.connecting.mac === dev.mac;
+        const canConn = bleAdvConnectable(dev.flags);
+        row.className = "ble-scan-row";
+        if (peer) row.classList.add("is-connected");
+        else if (isThis) row.classList.add("is-connecting");
+        else if (!canConn) row.classList.add("is-unconn");
+        if (peer) row.title = "点击行打开该从机；点蓝牙图标查看广播/扫描";
+        else if (isThis) row.title = "正在连接";
+        else if (!canConn) row.title = "不可连接广播；点蓝牙图标查看广播/扫描";
+        else row.title = "点击行连接；点蓝牙图标查看广播/扫描";
+        const icon = document.createElement("button");
+        icon.type = "button";
+        icon.className = "ble-dev-adv";
+        icon.title = "查看广播/扫描数据";
+        icon.innerHTML = bleAdvIconSvg();
+        icon.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          requestBleAdvDump(dev);
+        });
+        const info = document.createElement("div");
+        info.className = "ble-dev-info";
+        const name = document.createElement("div");
+        name.className = "ble-dev-name";
+        setupBleNameMarquee(name, dev.name || dev.mac);
+        const mac = document.createElement("div");
+        mac.className = "ble-dev-mac";
+        mac.textContent = dev.mac;
+        info.appendChild(name);
+        info.appendChild(mac);
+        const meta = document.createElement("div");
+        meta.className = "ble-dev-meta";
+        const rssi = document.createElement("span");
+        rssi.className = "ble-dev-rssi";
+        rssi.textContent = `${dev.rssi} dBm`;
+        const type = document.createElement("span");
+        type.className = "ble-dev-type";
+        type.textContent = bleAdvTypeName(dev.flags);
+        meta.appendChild(rssi);
+        meta.appendChild(type);
+        row.appendChild(icon);
+        row.appendChild(info);
+        row.appendChild(meta);
+        row.addEventListener("click", () => {
+          if (peer) {
+            selectBlePage(peer.mac);
+            return;
+          }
+          if (isThis) return;
+          if (!canConn) {
+            toast("不可连接广播");
+            return;
+          }
+          startBleConnect(dev.mac);
+        });
+        root.appendChild(row);
+      });
+      updateBleScanHint();
+    }
+
+    function renderBleSlavePanel() {
+      hideBlePeerLogMenu();
+      const body = els.bleSlaveBody;
+      const peer = bleActivePeer();
+      const writeKeep = body.querySelector("#bleWriteInput");
+      const writeVal = writeKeep ? writeKeep.value : "";
+      const profileKeep = body.querySelector("#bleProfile");
+      const profileScroll = profileKeep ? profileKeep.scrollTop : 0;
+      const logKeep = body.querySelector("#blePeerLog");
+      const logHtml = logKeep ? logKeep.innerHTML : "";
+      const logScroll = logKeep ? logKeep.scrollTop : 0;
+      const stick = logKeep ? (logKeep.scrollHeight - logKeep.scrollTop - logKeep.clientHeight < 24) : true;
+      body.innerHTML = "";
+      if (!peer) {
+        const empty = document.createElement("div");
+        empty.className = "ble-slave-empty";
+        empty.textContent = "从扫描页连接设备";
+        body.appendChild(empty);
+        return;
+      }
+
+      const head = document.createElement("div");
+      head.className = "ble-slave-head";
+      const left = document.createElement("div");
+      left.className = "ble-slave-head-left";
+      const title = document.createElement("span");
+      title.className = "ble-slave-title";
+      title.textContent = peer.name || "未命名";
+      const mac = document.createElement("span");
+      mac.className = "ble-slave-mac";
+      mac.textContent = peer.mac;
+      const encLab = document.createElement("label");
+      encLab.textContent = "编码 ";
+      const enc = document.createElement("select");
+      enc.id = "bleEncoding";
+      BLE_ENCODINGS.forEach((opt) => {
+        const o = document.createElement("option");
+        o.value = opt;
+        o.textContent = opt;
+        if (opt === peer.encoding) o.selected = true;
+        enc.appendChild(o);
+      });
+      encLab.appendChild(enc);
+      const dis = document.createElement("button");
+      dis.type = "button";
+      dis.className = "danger";
+      dis.id = "btnBleDisconn";
+      dis.textContent = "断开";
+      dis.disabled = !activePort;
+      left.appendChild(title);
+      left.appendChild(mac);
+      left.appendChild(encLab);
+      left.appendChild(dis);
+      const params = document.createElement("span");
+      params.className = "ble-conn-params";
+      params.id = "bleConnParams";
+      params.textContent = formatBleConnParams(peer);
+      head.appendChild(left);
+      head.appendChild(params);
+      body.appendChild(head);
+
+      if (peer.status !== "ready") {
+        const wait = document.createElement("div");
+        wait.className = "ble-status-wait";
+        wait.textContent = peer.status === "connecting" ? "正在连接…" : "正在发现服务…";
+        body.appendChild(wait);
+        return;
+      }
+
+      const profile = document.createElement("div");
+      profile.className = "ble-profile";
+      profile.id = "bleProfile";
+      peer.services.forEach((svc) => {
+        const svcEl = document.createElement("div");
+        svcEl.className = "ble-svc";
+        svcEl.textContent = formatGattLabel(svc.uuid, "service");
+        profile.appendChild(svcEl);
+        peer.chars.filter((ch) => ch.svcIndex === svc.index).forEach((ch) => {
+          const row = document.createElement("div");
+          row.className = "ble-char" + (peer.selectedHandle === ch.handle ? " sel" : "");
+          row.dataset.bleHandle = ch.handle;
+          const meta = document.createElement("div");
+          const uuid = document.createElement("div");
+          uuid.className = "ble-char-uuid";
+          uuid.textContent = formatGattLabel(ch.uuid, "char");
+          const sub = document.createElement("div");
+          sub.className = "ble-char-sub";
+          sub.textContent = `handle=${ch.handle}  ${ch.props.join("|")}`;
+          meta.appendChild(uuid);
+          meta.appendChild(sub);
+          const ops = document.createElement("div");
+          ops.className = "ble-ops";
+          const mk = (op, label, enabled, on) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.dataset.bleOp = op;
+            b.dataset.bleHandle = ch.handle;
+            b.textContent = label;
+            b.disabled = !enabled || !activePort;
+            if (on) b.classList.add("on");
+            ops.appendChild(b);
+          };
+          mk("r", "R", ch.props.includes("read"), false);
+          mk("w", "W", bleHasWrite(ch), false);
+          mk("n", "N", ch.props.includes("notify"), peer.notifyOn.has(ch.handle));
+          mk("i", "I", ch.props.includes("indicate"), peer.indicateOn.has(ch.handle));
+          row.appendChild(meta);
+          row.appendChild(ops);
+          profile.appendChild(row);
+        });
+      });
+      body.appendChild(profile);
+
+      const writeBar = document.createElement("div");
+      writeBar.className = "ble-write-bar";
+      const sel = peer.chars.find((ch) => ch.handle === peer.selectedHandle);
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = sel ? `写 ${formatGattLabel(sel.uuid, "char")}` : "点选可写特征";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.id = "bleWriteInput";
+      input.placeholder = bleIsHex(peer) ? "HEX，如 01 64" : "文本";
+      input.value = writeVal;
+      input.disabled = !sel || !bleHasWrite(sel) || !activePort;
+      const send = document.createElement("button");
+      send.type = "button";
+      send.className = "primary";
+      send.id = "btnBleWrite";
+      send.textContent = "写入";
+      send.disabled = input.disabled;
+      writeBar.appendChild(hint);
+      writeBar.appendChild(input);
+      writeBar.appendChild(send);
+      body.appendChild(writeBar);
+
+      const log = document.createElement("div");
+      log.className = "ble-peer-log";
+      log.id = "blePeerLog";
+      applyBlePeerLogUi(log);
+      if (logHtml) log.innerHTML = logHtml;
+      else {
+        ble.logs.forEach((item) => {
+          log.appendChild(makeBleLogRow(item));
+        });
+      }
+      body.appendChild(log);
+      if (stick) log.scrollTop = log.scrollHeight;
+      else log.scrollTop = logScroll;
+      requestAnimationFrame(() => {
+        const box = document.getElementById("bleProfile");
+        if (box) box.scrollTop = profileScroll;
+      });
+    }
+
+    function formatBleConnParams(peer) {
+      const c = peer && peer.conn;
+      if (!c || (!c.intervalMs && !c.mtu && !c.timeoutMs)) return "—";
+      const parts = [];
+      if (c.intervalMs) parts.push(`${c.intervalMs}ms`);
+      parts.push(`lat ${c.latency || 0}`);
+      if (c.timeoutMs) parts.push(`${c.timeoutMs}ms`);
+      if (c.mtu) parts.push(`MTU ${c.mtu}`);
+      return parts.join(" · ");
+    }
+
+    function applyBleConnParams(mac, patch) {
+      const peer = blePeerByMac(mac) || ensureBlePeer(mac, "");
+      if (!peer.conn) peer.conn = { intervalMs: 0, latency: 0, timeoutMs: 0, mtu: 0 };
+      Object.assign(peer.conn, patch);
+      if (ble.page !== peer.mac) return;
+      const el = document.getElementById("bleConnParams");
+      if (el) el.textContent = formatBleConnParams(peer);
+    }
+
+    function updateBleCharSelection(handle) {
+      const profile = document.getElementById("bleProfile");
+      if (profile) {
+        profile.querySelectorAll(".ble-char").forEach((row) => {
+          row.classList.toggle("sel", row.dataset.bleHandle === handle);
+        });
+      }
+      const peer = bleActivePeer();
+      const ch = peer ? peer.chars.find((c) => c.handle === handle) : null;
+      const input = document.getElementById("bleWriteInput");
+      const send = document.getElementById("btnBleWrite");
+      const hint = document.querySelector(".ble-write-bar .hint");
+      const canWrite = !!(ch && bleHasWrite(ch) && activePort);
+      if (input) {
+        input.disabled = !canWrite;
+        input.placeholder = peer && bleIsHex(peer) ? "HEX，如 01 64" : "文本";
+      }
+      if (send) send.disabled = !canWrite;
+      if (hint) hint.textContent = ch ? `写 ${formatGattLabel(ch.uuid, "char")}` : "点选可写特征";
+    }
+
+    function updateBleCharOps(handle) {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      const row = document.querySelector(`.ble-char[data-ble-handle="${CSS.escape(handle)}"]`);
+      if (!row) return;
+      row.querySelectorAll("[data-ble-op]").forEach((b) => {
+        if (b.dataset.bleOp === "n") b.classList.toggle("on", peer.notifyOn.has(handle));
+        if (b.dataset.bleOp === "i") b.classList.toggle("on", peer.indicateOn.has(handle));
+      });
+    }
+
+    function renderBleWorkspace() {
+      renderBleInnerTabs();
+      const onScan = ble.page === "scan";
+      els.bleScanPage.style.display = onScan ? "flex" : "none";
+      els.bleSlavePage.style.display = onScan ? "none" : "flex";
+      if (onScan) renderBleScanList();
+      else renderBleSlavePanel();
+    }
+
+    function selectBlePage(page) {
+      const next = page || "scan";
+      if (ble.page === "scan" && next !== "scan") clearBleAdvPanel();
+      ble.page = next;
+      if (ble.page === "scan") startBleListPoll();
+      else stopBleListPoll();
+      renderBleWorkspace();
+    }
+
+    function bleLogTime(item) {
+      if (!item || !item.t) return null;
+      return item.t instanceof Date ? item.t : new Date(item.t);
+    }
+
+    function makeBleLogRow(item) {
+      const row = document.createElement("div");
+      const when = bleLogTime(item);
+      if (when) {
+        const ts = document.createElement("span");
+        ts.className = "ble-log-ts";
+        ts.textContent = formatTs(when) + "  ";
+        row.appendChild(ts);
+      }
+      if (item.mac) {
+        const mac = document.createElement("span");
+        mac.className = "ble-log-mac";
+        mac.textContent = item.mac + "  ";
+        row.appendChild(mac);
+      }
+      const kind = document.createElement("span");
+      kind.className = "ble-log-kind";
+      kind.textContent = `[${item.kind}] ${item.uuid}: `;
+      row.appendChild(kind);
+      row.appendChild(document.createTextNode(item.text));
+      return row;
+    }
+
+    function applyBlePeerLogUi(log) {
+      const box = log || document.getElementById("blePeerLog");
+      if (!box) return;
+      box.classList.toggle("hide-ts", !ble.showLogTs);
+      box.classList.toggle("hide-mac", !ble.showLogMac);
+    }
+
+    function appendBlePeerLog(peer, kind, uuid, raw) {
+      const text = bleIsHex(peer) ? formatBleHex(raw) : String(raw || "");
+      const item = { kind, uuid, text, t: new Date(), mac: peer && peer.mac ? peer.mac : "" };
+      ble.logs.push(item);
+      if (ble.logs.length > BLE_LOG_MAX) ble.logs.shift();
+      const log = document.getElementById("blePeerLog");
+      if (!log) return;
+      log.appendChild(makeBleLogRow(item));
+      while (log.childNodes.length > BLE_LOG_MAX) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function formatBlePeerLogItem(item) {
+      const parts = [];
+      const when = ble.showLogTs ? bleLogTime(item) : null;
+      if (when) parts.push(formatTs(when));
+      if (ble.showLogMac && item.mac) parts.push(item.mac);
+      parts.push(`[${item.kind}] ${item.uuid}: ${item.text}`);
+      return parts.join("  ");
+    }
+
+    function blePeerLogAllText() {
+      return ble.logs.map(formatBlePeerLogItem).join("\n");
+    }
+
+    function copyTextToClipboard(text) {
+      const value = String(text || "");
+      if (!value) return Promise.resolve(false);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(value).then(() => true).catch(() => copyTextFallback(value));
+      }
+      return Promise.resolve(copyTextFallback(value));
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function hideBlePeerLogMenu() {
+      if (!els.blePeerLogMenu) return;
+      els.blePeerLogMenu.hidden = true;
+      els.blePeerLogMenu.dataset.sel = "";
+    }
+
+    function showBlePeerLogMenu(e, box) {
+      const menu = els.blePeerLogMenu;
+      if (!menu) return;
+      const sel = window.getSelection();
+      let picked = "";
+      if (sel && sel.rangeCount && String(sel).trim()) {
+        const node = sel.anchorNode;
+        if (node && box.contains(node.nodeType === 1 ? node : node.parentNode)) {
+          picked = String(sel);
+        }
+      }
+      menu.dataset.sel = picked;
+      const copyBtn = menu.querySelector("[data-ble-log-act=\"copy\"]");
+      if (copyBtn) copyBtn.disabled = !picked;
+      const tsBtn = menu.querySelector("[data-ble-log-act=\"toggle-ts\"]");
+      if (tsBtn) tsBtn.textContent = ble.showLogTs ? "隐藏时间戳" : "显示时间戳";
+      const macBtn = menu.querySelector("[data-ble-log-act=\"toggle-mac\"]");
+      if (macBtn) macBtn.textContent = ble.showLogMac ? "隐藏 MAC" : "显示 MAC";
+      menu.hidden = false;
+      const pad = 8;
+      const x = Math.min(e.clientX, window.innerWidth - menu.offsetWidth - pad);
+      const y = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - pad);
+      menu.style.left = Math.max(pad, x) + "px";
+      menu.style.top = Math.max(pad, y) + "px";
+    }
+
+    function onBlePeerLogMenu(act) {
+      const selected = els.blePeerLogMenu ? els.blePeerLogMenu.dataset.sel : "";
+      hideBlePeerLogMenu();
+      if (act === "copy") {
+        copyTextToClipboard(selected).then((ok) => toast(ok ? "已复制" : "复制失败", !ok));
+        return;
+      }
+      if (act === "copy-all") {
+        const text = blePeerLogAllText();
+        if (!text) {
+          toast("日志为空", true);
+          return;
+        }
+        copyTextToClipboard(text).then((ok) => toast(ok ? "已全部复制" : "复制失败", !ok));
+        return;
+      }
+      if (act === "toggle-ts") {
+        ble.showLogTs = !ble.showLogTs;
+        applyBlePeerLogUi();
+        return;
+      }
+      if (act === "toggle-mac") {
+        ble.showLogMac = !ble.showLogMac;
+        applyBlePeerLogUi();
+        return;
+      }
+      if (act === "clear") {
+        ble.logs = [];
+        const log = document.getElementById("blePeerLog");
+        if (log) log.innerHTML = "";
+      }
+    }
+
+    function anyPeerDiscovering() {
+      return ble.peers.some((p) => p.status !== "ready");
+    }
+
+    function startBleConnect(mac) {
+      if (!activePort) {
+        toast("请先连接串口", true);
+        return;
+      }
+      if (!bleSessionOk()) {
+        toast(bleCliOk() ? "认证通过后才能连接" : "需要 Line CLI 固件才能连接", true);
+        return;
+      }
+      if (ble.connecting) {
+        toast("请等待当前连接完成", true);
+        return;
+      }
+      if (anyPeerDiscovering()) {
+        toast("请等待上一台服务发现完成", true);
+        return;
+      }
+      if (blePeerByMac(mac)) {
+        toast("该设备已连接", true);
+        return;
+      }
+      if (ble.peers.length >= ble.maxLinks) {
+        toast(`最多 ${ble.maxLinks} 路连接`, true);
+        return;
+      }
+      const dev = ble.devices.find((d) => d.mac === mac);
+      ble.connecting = { mac, name: dev ? dev.name : "" };
+      stopBleListPoll();
+      renderBleScanList();
+      clearBleTimer("connWatch");
+      ble.connWatch = setTimeout(() => {
+        if (ble.connecting && ble.connecting.mac === mac) {
+          ble.connecting = null;
+          renderBleWorkspace();
+          if (bleListAllowed()) startBleListPoll();
+          toast("连接超时", true);
+        }
+      }, BLE_CONN_MS);
+      sendBleCmd(`ble conn ${mac}`);
+    }
+
+    function onBleConnectOk(mac) {
+      mac = mac.toUpperCase();
+      clearBleTimer("connWatch");
+      const name = (ble.connecting && ble.connecting.mac === mac && ble.connecting.name)
+        || (ble.devices.find((d) => d.mac === mac) || {}).name
+        || "";
+      ble.connecting = null;
+      const peer = ensureBlePeer(mac, name);
+      peer.status = "discovering";
+      peer.services = [];
+      peer.chars = [];
+      peer.notifyOn = new Set();
+      peer.indicateOn = new Set();
+      ble.profileMac = mac;
+      selectBlePage(mac);
+    }
+
+    function onBleConnectFail(msg) {
+      clearBleTimer("connWatch");
+      ble.connecting = null;
+      renderBleWorkspace();
+      if (bleListAllowed()) startBleListPoll();
+      toast(msg || "连接失败", true);
+    }
+
+    function profilePeer() {
+      return blePeerByMac(ble.profileMac) || ble.peers[ble.peers.length - 1] || null;
+    }
+
+    function onBleProfileReady(mac, total) {
+      const peer = (mac && blePeerByMac(mac)) || profilePeer();
+      if (!peer) return;
+      ble.profileMac = peer.mac;
+      peer.expectedChars = total;
+      peer.services = [];
+      peer.chars = [];
+      peer.status = "discovering";
+      scheduleProfileIdle(peer);
+      if (ble.page === peer.mac) renderBleSlavePanel();
+    }
+
+    function onBleConnectedSummary(mac, name) {
+      const peer = ensureBlePeer(mac, name);
+      ble.profileMac = peer.mac;
+      peer.services = [];
+      peer.chars = [];
+      peer.status = "discovering";
+      scheduleProfileIdle(peer);
+      renderBleWorkspace();
+    }
+
+    function onBleDiscoverBusy(mac) {
+      const peer = ensureBlePeer(mac, "");
+      peer.status = "discovering";
+      ble.profileMac = peer.mac;
+      renderBleWorkspace();
+    }
+
+    function scheduleProfileIdle(peer) {
+      if (peer.profileIdle) clearTimeout(peer.profileIdle);
+      peer.profileIdle = setTimeout(() => {
+        peer.profileIdle = 0;
+        if (peer.status !== "ready") {
+          peer.status = "ready";
+          if (ble.page === peer.mac) renderBleSlavePanel();
+          renderBleInnerTabs();
+        }
+      }, 1200);
+    }
+
+    function onBleService(m) {
+      const peer = profilePeer();
+      if (!peer || peer.status === "ready") return;
+      peer.services.push({
+        index: Number(m[1]),
+        uuid: m[2].toUpperCase(),
+        start: m[3].toUpperCase(),
+        end: m[4].toUpperCase()
+      });
+      scheduleProfileIdle(peer);
+    }
+
+    function onBleChar(m) {
+      const peer = profilePeer();
+      if (!peer || peer.status === "ready") return;
+      const svc = peer.services[peer.services.length - 1];
+      const props = String(m[4] || "").toLowerCase().split("|").map((s) => s.trim()).filter(Boolean);
+      peer.chars.push({
+        index: Number(m[1]),
+        uuid: m[2].toUpperCase(),
+        handle: m[3].toUpperCase(),
+        props,
+        svcIndex: svc ? svc.index : 0
+      });
+      scheduleProfileIdle(peer);
+      if (peer.expectedChars && peer.chars.length >= peer.expectedChars) {
+        if (peer.profileIdle) clearTimeout(peer.profileIdle);
+        peer.profileIdle = 0;
+        peer.status = "ready";
+        if (ble.page === peer.mac) renderBleSlavePanel();
+        renderBleInnerTabs();
+      }
+    }
+
+    function removeBlePeer(mac, reason) {
+      const key = String(mac || "").toUpperCase();
+      const peer = blePeerByMac(key);
+      if (peer && peer.profileIdle) clearTimeout(peer.profileIdle);
+      ble.peers = ble.peers.filter((p) => p.mac !== key);
+      if (ble.connecting && ble.connecting.mac === key) {
+        clearBleTimer("connWatch");
+        ble.connecting = null;
+      }
+      if (ble.profileMac === key) ble.profileMac = "";
+      if (ble.page === key) ble.page = "scan";
+      renderBleWorkspace();
+      if (bleListAllowed()) startBleListPoll();
+      if (reason) toast(reason);
+    }
+
+    async function bleDisconn() {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      await sendBleCmd(bleCmdMac(peer.mac, "disconn"));
+      setTimeout(() => {
+        if (blePeerByMac(peer.mac)) removeBlePeer(peer.mac, "已断开");
+      }, 1500);
+    }
+
+    function selectBleChar(handle) {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      peer.selectedHandle = handle;
+      updateBleCharSelection(handle);
+      const input = document.getElementById("bleWriteInput");
+      if (input && !input.disabled) input.focus({ preventScroll: true });
+    }
+
+    async function bleCharOp(op, handle) {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      const ch = peer.chars.find((c) => c.handle === handle);
+      if (!ch) return;
+      peer.selectedHandle = handle;
+      updateBleCharSelection(handle);
+      const hex = bleIsHex(peer);
+      if (op === "r") {
+        await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${handle} r${hex ? " hex" : ""}`));
+        return;
+      }
+      if (op === "w") {
+        const input = document.getElementById("bleWriteInput");
+        if (input && !input.disabled) input.focus({ preventScroll: true });
+        return;
+      }
+      if (op === "n") {
+        if (!ch.props.includes("notify")) return;
+        if (peer.notifyOn.has(handle)) {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${handle} n 0`));
+          peer.notifyOn.delete(handle);
+        } else {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${handle} n 1${hex ? " hex" : ""}`));
+          peer.notifyOn.add(handle);
+        }
+        updateBleCharOps(handle);
+        return;
+      }
+      if (op === "i") {
+        if (!ch.props.includes("indicate")) return;
+        if (peer.indicateOn.has(handle)) {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${handle} i 0`));
+          peer.indicateOn.delete(handle);
+        } else {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${handle} i 1${hex ? " hex" : ""}`));
+          peer.indicateOn.add(handle);
+        }
+        updateBleCharOps(handle);
+      }
+    }
+
+    async function bleWriteSelected() {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      const ch = peer.chars.find((c) => c.handle === peer.selectedHandle);
+      if (!ch || !bleHasWrite(ch)) {
+        toast("请先点选可写特征", true);
+        return;
+      }
+      const input = document.getElementById("bleWriteInput");
+      const text = input ? input.value : "";
+      if (bleIsHex(peer)) {
+        const parsed = parseHexPayload(text);
+        if (parsed.error) {
+          toast(parsed.error, true);
+          return;
+        }
+        await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${ch.handle} w hex ${parsed.hex}`));
+      } else {
+        if (!text) {
+          toast("请输入要写入的内容", true);
+          return;
+        }
+        await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${ch.handle} w ${text}`));
+      }
+    }
+
+    async function onBleEncodingChange(value) {
+      const peer = bleActivePeer();
+      if (!peer) return;
+      const prevHex = bleIsHex(peer);
+      peer.encoding = BLE_ENCODINGS.includes(value) ? value : "ascii";
+      const nowHex = bleIsHex(peer);
+      if (prevHex !== nowHex) {
+        const handlesN = [...peer.notifyOn];
+        const handlesI = [...peer.indicateOn];
+        for (const h of handlesN) {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${h} n 0`));
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${h} n 1${nowHex ? " hex" : ""}`));
+        }
+        for (const h of handlesI) {
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${h} i 0`));
+          await sendBleCmd(bleCmdMac(peer.mac, `ch handle ${h} i 1${nowHex ? " hex" : ""}`));
+        }
+      }
+      renderBleSlavePanel();
+    }
+
+    function ingestBleLine(raw) {
+      const line = normalizeBleLine(raw);
+      if (!line) return;
+      if (ingestBleAdvDumpLine(line)) return;
+      let m = line.match(/^board=(\S+)\s+links=(\d+)\s+uart=(\S+)\s+scan=(\S+)\s+auth=(\S+)(?:\s+cli=(\S+))?/i);
+      if (m) {
+        onBleBoard({
+          board: m[1],
+          links: Math.max(1, Number(m[2]) || 5),
+          uart: m[3],
+          scan: /auto/i.test(m[4]) ? "auto" : "stopped",
+          auth: String(m[5] || "off").toLowerCase(),
+          cli: String(m[6] || "").toLowerCase()
+        });
+        return;
+      }
+      if (/no devices in cache/i.test(line)) {
+        ble.listIncoming = [];
+        applyBleList([]);
+        return;
+      }
+      m = line.match(new RegExp(`^\\s*(\\d+):\\s+(${BLE_MAC_RE})\\s+(-?\\d+)dBm\\s*(.*)$`, "i"));
+      if (m) {
+        const rest = String(m[4] || "").trim();
+        const fm = rest.match(/^([0-9A-Fa-f]{2})(?:\s+(.*))?$/);
+        const row = {
+          index: Number(m[1]),
+          mac: m[2].toUpperCase(),
+          rssi: Number(m[3]),
+          flags: fm ? parseInt(fm[1], 16) : 0xFF,
+          name: fm ? String(fm[2] || "").trim() : rest
+        };
+        if (!ble.listSettle) ble.listIncoming = [];
+        const idx = ble.listIncoming.findIndex((d) => d.mac === row.mac);
+        if (idx >= 0) ble.listIncoming[idx] = row;
+        else ble.listIncoming.push(row);
+        scheduleListSettle();
+        return;
+      }
+      if (/^scan auto$/i.test(line) || /^scan stopped$/i.test(line)) {
+        ble.scanState = /^scan auto$/i.test(line) ? "auto" : "stopped";
+        if (ble.peers.length) clearBlePeersFromStatus();
+        else updateBleScanHint();
+        return;
+      }
+      if (/scan auto resumed|scan auto started|scan auto already running/i.test(line)) {
+        ble.scanState = "auto";
+        updateBleScanHint();
+        return;
+      }
+      if (/scan stopped/i.test(line)) {
+        ble.scanState = "stopped";
+        updateBleScanHint();
+        return;
+      }
+      m = line.match(new RegExp(`connect ok:\\s*(${BLE_MAC_RE})`, "i"));
+      if (m) {
+        onBleConnectOk(m[1]);
+        return;
+      }
+      m = line.match(new RegExp(`conn params,\\s*mac=(${BLE_MAC_RE})\\s+interval_ms=(\\d+)\\s+latency=(\\d+)\\s+timeout_ms=(\\d+)\\s+mtu=(\\d+)`, "i"));
+      if (m) {
+        applyBleConnParams(m[1], {
+          intervalMs: Number(m[2]),
+          latency: Number(m[3]),
+          timeoutMs: Number(m[4]),
+          mtu: Number(m[5])
+        });
+        return;
+      }
+      m = line.match(new RegExp(`mtu updated:\\s*(\\d+)\\s+mac=(${BLE_MAC_RE})`, "i"));
+      if (m) {
+        applyBleConnParams(m[2], { mtu: Number(m[1]) });
+        return;
+      }
+      if (/connect busy/i.test(line)) {
+        onBleConnectFail("正在连接，请稍候");
+        return;
+      }
+      m = line.match(/already connected:\s*(.+)$/i);
+      if (m) {
+        onBleConnectFail("已经连接");
+        return;
+      }
+      m = line.match(/link full,\s*max\s*(\d+)/i);
+      if (m) {
+        ble.maxLinks = Number(m[1]) || ble.maxLinks;
+        onBleConnectFail(`连接已满（最多 ${ble.maxLinks}）`);
+        return;
+      }
+      if (/target not found/i.test(line)) {
+        onBleConnectFail("未找到设备");
+        return;
+      }
+      if (/connect fail|connection fail|conn fail/i.test(line)) {
+        onBleConnectFail("连接失败");
+        return;
+      }
+      m = line.match(new RegExp(`profile ready,\\s*mac=(${BLE_MAC_RE})\\s+chars=(\\d+)`, "i"));
+      if (m) {
+        onBleProfileReady(m[1], Number(m[2]));
+        return;
+      }
+      m = line.match(new RegExp(`^connected:\\s+(.+)\\s+\\((${BLE_MAC_RE})\\)$`, "i"));
+      if (m) {
+        onBleConnectedSummary(m[2], String(m[1] || "").trim());
+        return;
+      }
+      m = line.match(new RegExp(`^connected:\\s+(${BLE_MAC_RE})$`, "i"));
+      if (m) {
+        onBleConnectedSummary(m[1], "");
+        return;
+      }
+      m = line.match(new RegExp(`^(${BLE_MAC_RE})\\s+discover busy`, "i"));
+      if (m) {
+        onBleDiscoverBusy(m[1]);
+        return;
+      }
+      m = line.match(/^\s*service\s+(\d+):\s+([0-9A-Fa-f]+)\s+\[([0-9A-Fa-f]+)-([0-9A-Fa-f]+)\]/i);
+      if (m) {
+        onBleService(m);
+        return;
+      }
+      m = line.match(/^\s*(\d+):\s+([0-9A-Fa-f]+)\s+handle=([0-9A-Fa-f]+)\s+(\S+)/i);
+      if (m) {
+        onBleChar(m);
+        return;
+      }
+      m = line.match(new RegExp(`disconnect event,\\s*reason=\\S+\\s+mac=(${BLE_MAC_RE}|\\?)`, "i"));
+      if (m) {
+        if (m[1] !== "?") removeBlePeer(m[1], "从机已断开");
+        else if (ble.connecting) onBleConnectFail("连接失败");
+        return;
+      }
+      m = line.match(new RegExp(`^\\[(${BLE_MAC_RE})\\]\\[(notify|indicate|read)\\]\\s*([0-9A-Fa-f]+)\\s*:\\s*(.*)$`, "i"));
+      if (m) {
+        const peer = blePeerByMac(m[1]);
+        if (peer) appendBlePeerLog(peer, m[2].toLowerCase(), m[3].toUpperCase(), m[4]);
+      }
+    }
+
+    function flushBle() {
+      bleTimer = 0;
+      if (!bleBuf.length) return;
+      const line = stripTrailingEol(bleBuf);
+      bleBuf = new Uint8Array(0);
+      if (line.length) ingestBleLine(bleLineText(line));
+    }
+
+    function ingestBleBytes(chunk) {
+      bleBuf = concatBytes(bleBuf, chunk);
+      const { lines, rest } = extractAsciiLines(bleBuf);
+      lines.forEach((line) => ingestBleLine(bleLineText(line)));
+      bleBuf = rest;
+      if (bleBuf.length) {
+        clearTimeout(bleTimer);
+        bleTimer = setTimeout(flushBle, FLUSH_MS);
+      } else {
+        clearTimeout(bleTimer);
+        bleTimer = 0;
+      }
+    }
+
+    function resetBleSession() {
+      stopBleListPoll();
+      clearBleTimer("connWatch");
+      clearBleTimer("boardWatch");
+      clearBleTimer("listSettle");
+      clearTimeout(bleTimer);
+      bleTimer = 0;
+      bleBuf = new Uint8Array(0);
+      ble.peers.forEach((p) => { if (p.profileIdle) clearTimeout(p.profileIdle); });
+      ble.page = "scan";
+      ble.maxLinks = 5;
+      ble.board = "";
+      ble.uart = "";
+      ble.scanState = "";
+      ble.auth = "off";
+      ble.cli = "";
+      ble.listIncoming = [];
+      ble.devices = [];
+      ble.connecting = null;
+      ble.peers = [];
+      ble.profileMac = "";
+      ble.handshakeOn = false;
+      ble.showLogTs = false;
+      ble.showLogMac = false;
+      ble.logs = [];
+      ble.advDump = emptyBleAdvDump();
+      if (els.bleListSec) els.bleListSec.value = String(BLE_LIST_DEFAULT);
+      ble.listSec = BLE_LIST_DEFAULT;
+      renderBleWorkspace();
+    }
+
+    function renderPorts() {
+      els.portList.innerHTML = "";
+      if (!ports.length) {
+        const span = document.createElement("span");
+        span.className = "hint";
+        span.textContent = "暂无已授权串口，请点击「选择串口」";
+        els.portList.appendChild(span);
+        return;
+      }
+      ports.forEach((port, index) => {
+        const item = document.createElement("div");
+        item.className = "port-item" + (port === activePort ? " active" : "");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "port-btn";
+        btn.textContent = portLabel(port, index);
+        btn.title = "点击连接";
+        btn.addEventListener("click", () => connectPort(port));
+        const forget = document.createElement("button");
+        forget.type = "button";
+        forget.className = "port-forget";
+        forget.textContent = "×";
+        forget.title = "取消授权并从列表移除";
+        forget.addEventListener("click", (e) => {
+          e.stopPropagation();
+          forgetPort(port);
+        });
+        item.appendChild(btn);
+        item.appendChild(forget);
+        els.portList.appendChild(item);
+      });
+    }
+
+    async function forgetPort(port) {
+      if (port === activePort) await disconnect();
+      try {
+        if (typeof port.forget !== "function") {
+          toast("当前浏览器不支持取消授权，请到设置里移除串口权限", true);
+          return;
+        }
+        await port.forget();
+        await refreshPorts();
+      } catch (err) {
+        toast(err.message || "取消授权失败", true);
+      }
+    }
+
+    function renderMode() {
+      els.modeSeg.querySelectorAll("button").forEach((btn) => {
+        btn.classList.toggle("on", btn.dataset.mode === settings.displayMode);
+      });
+    }
+
+    function applyTimestampUi() {
+      els.log.classList.toggle("hide-ts", !settings.showTimestamp);
+    }
+
+    function renderHistory() {
+      els.history.innerHTML = '<option value="">发送历史</option>';
+      settings.sendHistory.forEach((item, i) => {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = item.length > 40 ? item.slice(0, 40) + "…" : item;
+        els.history.appendChild(opt);
+      });
+    }
+
+    function renderRow(entry) {
+      const row = document.createElement("div");
+      row.className = "log-row";
+      row.innerHTML = `<span class="ts">${formatTs(entry.t)}</span><span class="dir-${entry.dir.toLowerCase()}">${entry.dir}</span><span class="payload"></span>`;
+      fillPayload(row.querySelector(".payload"), entry.bytes, entry.styleStart);
+      return row;
+    }
+
+    function rerenderLog() {
+      const frag = document.createDocumentFragment();
+      logEntries.forEach((entry) => frag.appendChild(renderRow(entry)));
+      els.log.innerHTML = "";
+      els.log.appendChild(frag);
+      if (stickToBottom) els.log.scrollTop = els.log.scrollHeight;
+      els.countHint.textContent = `${logEntries.length} / ${MAX_LOG}`;
+    }
+
+    function maybeAutoScroll() {
+      if (stickToBottom) els.log.scrollTop = els.log.scrollHeight;
+    }
+
+    function pushLog(dir, bytes) {
+      const styleStart = dir === "RX" ? cloneStyle(rxColorState) : defaultStyle();
+      const entry = { t: new Date(), dir, bytes: bytes.slice(), styleStart };
+      if (dir === "RX") {
+        rxColorState = parseAnsi(bytes, cloneStyle(styleStart)).endStyle;
+      }
+      logEntries.push(entry);
+      if (logEntries.length > MAX_LOG) {
+        logEntries.shift();
+        if (els.log.firstChild) els.log.removeChild(els.log.firstChild);
+      }
+      els.log.appendChild(renderRow(entry));
+      els.countHint.textContent = `${logEntries.length} / ${MAX_LOG}`;
+      maybeAutoScroll();
+      enqueueFileLine(entry);
+    }
+
+    function flushRx() {
+      rxTimer = 0;
+      if (!rxBuffer.length) return;
+      const line = stripTrailingEol(rxBuffer);
+      rxBuffer = new Uint8Array(0);
+      if (line.length) pushLog("RX", line);
+    }
+
+    function scheduleFlush() {
+      clearTimeout(rxTimer);
+      rxTimer = setTimeout(flushRx, FLUSH_MS);
+    }
+
+    function onRx(chunk) {
+      ingestPlotBytes(chunk);
+      ingestBleBytes(chunk);
+      rxBuffer = concatBytes(rxBuffer, chunk);
+      if (settings.displayMode === "ascii") {
+        const { lines, rest } = extractAsciiLines(rxBuffer);
+        lines.forEach((line) => pushLog("RX", line));
+        rxBuffer = rest;
+        if (rxBuffer.length) scheduleFlush();
+        else {
+          clearTimeout(rxTimer);
+          rxTimer = 0;
+        }
+      } else {
+        scheduleFlush();
+      }
+    }
+
+    async function refreshPorts() {
+      if (!("serial" in navigator)) return;
+      ports = await navigator.serial.getPorts();
+      renderPorts();
+    }
+
+    async function pickPort() {
+      try {
+        await navigator.serial.requestPort();
+        await refreshPorts();
+      } catch (err) {
+        if (err && err.name !== "NotFoundError") toast(err.message || "选择串口失败", true);
+      }
+    }
+
+    async function connectPort(port) {
+      if (activePort === port) return;
+      if (activePort) {
+        toast("请先断开当前连接", true);
+        return;
+      }
+      try {
+        await port.open({
+          baudRate: Number(settings.baudRate),
+          dataBits: Number(settings.dataBits),
+          stopBits: Number(settings.stopBits),
+          parity: settings.parity,
+          flowControl: settings.flowControl,
+          bufferSize: 16384
+        });
+        activePort = port;
+        keepReading = true;
+        rxColorState = defaultStyle();
+        writer = port.writable.getWriter();
+        setConnectedUi(true);
+        port.addEventListener("disconnect", onPortDisconnect);
+        readLoop();
+        if (currentTab === "ble") handshakeBle();
+      } catch (err) {
+        toast(err.message || "连接失败", true);
+        try { await port.close(); } catch (_) {}
+        activePort = null;
+        setConnectedUi(false);
+      }
+    }
+
+    async function readLoop() {
+      while (keepReading && activePort && activePort.readable) {
+        reader = activePort.readable.getReader();
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value && value.length) onRx(value);
+          }
+        } catch (err) {
+          if (keepReading) toast(err.message || "读取中断", true);
+        } finally {
+          try { reader.releaseLock(); } catch (_) {}
+          reader = null;
+        }
+        if (!keepReading) break;
+      }
+    }
+
+    async function disconnect(reason) {
+      if (closing || !activePort) return;
+      closing = true;
+      keepReading = false;
+      clearTimeout(rxTimer);
+      flushRx();
+      clearTimeout(plotTimer);
+      flushPlot();
+      clearTimeout(bleTimer);
+      flushBle();
+      resetBleSession();
+      const port = activePort;
+      if (reader) {
+        try { await reader.cancel(); } catch (_) {}
+        try { reader.releaseLock(); } catch (_) {}
+        reader = null;
+      }
+      if (writer) {
+        try { await writer.close(); } catch (_) {}
+        writer = null;
+      }
+      if (port) {
+        port.removeEventListener("disconnect", onPortDisconnect);
+        try { await port.close(); } catch (_) {}
+      }
+      activePort = null;
+      closing = false;
+      setConnectedUi(false);
+      if (reason) toast(reason);
+    }
+
+    function onPortDisconnect() {
+      disconnect("串口已断开");
+    }
+
+    function rememberSend(text) {
+      if (!text) return;
+      settings.sendHistory = settings.sendHistory.filter((item) => item !== text);
+      settings.sendHistory.unshift(text);
+      if (settings.sendHistory.length > HISTORY_MAX) settings.sendHistory.length = HISTORY_MAX;
+      saveSettings();
+      renderHistory();
+    }
+
+    async function sendData() {
+      if (!writer || !activePort) return;
+      const text = els.sendInput.value;
+      const encoder = new TextEncoder();
+      let bytes = encoder.encode(text);
+      if (settings.appendCRLF) {
+        bytes = concatBytes(bytes, new Uint8Array([0x0D, 0x0A]));
+      }
+      if (!bytes.length) return;
+      try {
+        await writer.write(bytes);
+        pushLog("TX", bytes);
+        rememberSend(text);
+      } catch (err) {
+        toast(err.message || "发送失败", true);
+      }
+    }
+
+    function exportTxt() {
+      const lines = logEntries.map((e) => formatLogLine(e));
+      const blob = new Blob([lines.join("\n") + (lines.length ? "\n" : "")], { type: "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = suggestedFileName();
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function applySettingsToForm() {
+      els.baudRate.innerHTML = "";
+      BAUD_RATES.forEach((rate) => {
+        const opt = document.createElement("option");
+        opt.value = String(rate);
+        opt.textContent = String(rate);
+        els.baudRate.appendChild(opt);
+      });
+      if (!BAUD_RATES.includes(Number(settings.baudRate))) settings.baudRate = 921600;
+      els.baudRate.value = String(settings.baudRate);
+      els.dataBits.value = String(settings.dataBits);
+      els.stopBits.value = String(settings.stopBits);
+      els.parity.value = settings.parity;
+      els.flowControl.value = settings.flowControl;
+      els.appendCrlf.checked = !!settings.appendCRLF;
+      els.parseAnsi.checked = !!settings.parseAnsi;
+      els.showTimestamp.checked = !!settings.showTimestamp;
+      applyTimestampUi();
+      applyPlotForm();
+      renderMode();
+      renderHistory();
+    }
+
+    function bind() {
+      els.btnPick.addEventListener("click", pickPort);
+      els.btnRefresh.addEventListener("click", refreshPorts);
+      els.btnDisconnect.addEventListener("click", () => disconnect());
+      els.btnToggleToolbar.addEventListener("click", () => {
+        setToolbarCollapsed(!els.toolbar.classList.contains("collapsed"));
+      });
+      els.tabBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-tab]");
+        if (btn) switchTab(btn.dataset.tab);
+      });
+      els.bleListSec.addEventListener("change", () => {
+        ble.listSec = Number(els.bleListSec.value) || BLE_LIST_DEFAULT;
+        if (bleListAllowed()) startBleListPoll();
+      });
+      els.bleManualMac.addEventListener("beforeinput", (e) => {
+        if (!e.inputType || e.inputType.startsWith("delete") || e.inputType === "insertFromPaste" ||
+          e.inputType === "insertFromDrop") return;
+        if (e.data != null && /[^0-9A-Fa-f:\s]/.test(e.data)) e.preventDefault();
+      });
+      els.bleManualMac.addEventListener("input", onBleManualMacInput);
+      els.bleManualMac.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          startBleManualConnect();
+        }
+      });
+      els.btnBleManualConn.addEventListener("click", startBleManualConnect);
+      els.pageBle.addEventListener("click", (e) => {
+        const opBtn = e.target.closest("[data-ble-op]");
+        if (opBtn) {
+          e.preventDefault();
+          bleCharOp(opBtn.dataset.bleOp, opBtn.dataset.bleHandle);
+          return;
+        }
+        const connBtn = e.target.closest("[data-ble-conn]");
+        if (connBtn) {
+          startBleConnect(connBtn.dataset.bleConn);
+          return;
+        }
+        const tab = e.target.closest("[data-ble-tab]");
+        if (tab) {
+          selectBlePage(tab.dataset.bleTab);
+          return;
+        }
+        if (e.target.closest("#btnBleDisconn")) {
+          bleDisconn();
+          return;
+        }
+        if (e.target.closest("#btnBleWrite")) {
+          bleWriteSelected();
+          return;
+        }
+        const row = e.target.closest(".ble-char");
+        if (row && row.dataset.bleHandle) selectBleChar(row.dataset.bleHandle);
+      });
+      els.pageBle.addEventListener("contextmenu", (e) => {
+        const box = e.target.closest(".ble-peer-log");
+        if (!box) return;
+        e.preventDefault();
+        showBlePeerLogMenu(e, box);
+      });
+      els.blePeerLogMenu.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-ble-log-act]");
+        if (btn) onBlePeerLogMenu(btn.dataset.bleLogAct);
+      });
+      els.blePeerLogMenu.addEventListener("contextmenu", (e) => e.preventDefault());
+      document.addEventListener("pointerdown", (e) => {
+        if (!els.blePeerLogMenu.hidden && !e.target.closest("#blePeerLogMenu")) hideBlePeerLogMenu();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") hideBlePeerLogMenu();
+      });
+      window.addEventListener("scroll", hideBlePeerLogMenu, true);
+      window.addEventListener("resize", hideBlePeerLogMenu);
+      els.pageBle.addEventListener("change", (e) => {
+        if (e.target && e.target.id === "bleEncoding") onBleEncodingChange(e.target.value);
+      });
+      els.pageBle.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target && e.target.id === "bleWriteInput") {
+          e.preventDefault();
+          bleWriteSelected();
+        }
+      });
+      els.plotChannels.addEventListener("change", () => {
+        settings.plotChannels = els.plotChannels.value;
+        saveSettings();
+      });
+      els.plotRules.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t.name === "plotDelim") {
+          settings.plotDelim = t.value;
+          els.plotDelimCustom.disabled = t.value !== "custom";
+          saveSettings();
+        } else if (t.name === "plotPrefix") {
+          settings.plotPrefixMode = t.value;
+          els.plotPrefixText.disabled = t.value === "off";
+          saveSettings();
+        }
+      });
+      els.plotDelimCustom.addEventListener("input", () => {
+        settings.plotDelimCustom = els.plotDelimCustom.value;
+        saveSettings();
+      });
+      els.plotPrefixText.addEventListener("input", () => {
+        settings.plotPrefix = els.plotPrefixText.value;
+        saveSettings();
+      });
+      const plotCanvas = els.plotCanvas;
+      plotCanvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const layout = plotLayout();
+        if (layout.plotW <= 0 || layout.plotH <= 0) return;
+        lockPlotView();
+        const hit = pointerToPlot(e, layout, { x0: plotView.x0, x1: plotView.x1, ymin: plotView.y0, ymax: plotView.y1 });
+        const cx = hit.inside ? hit.x : (plotView.x0 + plotView.x1) / 2;
+        const cy = hit.inside ? hit.y : (plotView.y0 + plotView.y1) / 2;
+        const factor = Math.exp(e.deltaY * 0.0015);
+        plotView.x0 = cx - (cx - plotView.x0) * factor;
+        plotView.x1 = cx + (plotView.x1 - cx) * factor;
+        plotView.y0 = cy - (cy - plotView.y0) * factor;
+        plotView.y1 = cy + (plotView.y1 - cy) * factor;
+        clampPlotView();
+        drawPlot();
+      }, { passive: false });
+      plotCanvas.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        const layout = plotLayout();
+        lockPlotView();
+        plotDrag = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          x0: plotView.x0,
+          x1: plotView.x1,
+          y0: plotView.y0,
+          y1: plotView.y1,
+          plotW: layout.plotW,
+          plotH: layout.plotH
+        };
+        plotCanvas.setPointerCapture(e.pointerId);
+        plotCanvas.parentElement.classList.add("dragging");
+      });
+      plotCanvas.addEventListener("pointermove", (e) => {
+        if (!plotDrag || e.pointerId !== plotDrag.id) return;
+        const xSpan = plotDrag.x1 - plotDrag.x0;
+        const ySpan = plotDrag.y1 - plotDrag.y0;
+        const dx = (e.clientX - plotDrag.x) / plotDrag.plotW * xSpan;
+        const dy = (e.clientY - plotDrag.y) / plotDrag.plotH * ySpan;
+        plotView.x0 = plotDrag.x0 - dx;
+        plotView.x1 = plotDrag.x1 - dx;
+        plotView.y0 = plotDrag.y0 + dy;
+        plotView.y1 = plotDrag.y1 + dy;
+        clampPlotView();
+        drawPlot();
+      });
+      const endPlotDrag = (e) => {
+        if (!plotDrag || (e && e.pointerId !== plotDrag.id)) return;
+        plotDrag = null;
+        plotCanvas.parentElement.classList.remove("dragging");
+      };
+      plotCanvas.addEventListener("pointerup", endPlotDrag);
+      plotCanvas.addEventListener("pointercancel", endPlotDrag);
+      plotCanvas.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        resetPlotView();
+      });
+      els.btnClear.addEventListener("click", () => {
+        logEntries = [];
+        rxColorState = defaultStyle();
+        els.log.innerHTML = "";
+        els.countHint.textContent = `0 / ${MAX_LOG}`;
+      });
+      els.btnBottom.addEventListener("click", () => {
+        stickToBottom = true;
+        els.log.scrollTop = els.log.scrollHeight;
+      });
+      els.btnExport.addEventListener("click", exportTxt);
+      els.btnSend.addEventListener("click", sendData);
+      els.sendInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          sendData();
+        }
+      });
+      els.appendCrlf.addEventListener("change", () => {
+        settings.appendCRLF = els.appendCrlf.checked;
+        saveSettings();
+      });
+      els.parseAnsi.addEventListener("change", () => {
+        settings.parseAnsi = els.parseAnsi.checked;
+        saveSettings();
+        rerenderLog();
+      });
+      els.showTimestamp.addEventListener("change", () => {
+        settings.showTimestamp = els.showTimestamp.checked;
+        saveSettings();
+        applyTimestampUi();
+      });
+      els.saveToFile.addEventListener("change", () => {
+        if (els.saveToFile.checked) startFileSave();
+        else stopFileSave();
+      });
+      els.history.addEventListener("change", () => {
+        const i = Number(els.history.value);
+        if (!Number.isNaN(i) && settings.sendHistory[i] != null) {
+          els.sendInput.value = settings.sendHistory[i];
+          els.sendInput.focus();
+        }
+        els.history.value = "";
+      });
+      ["baudRate", "dataBits", "stopBits", "parity", "flowControl"].forEach((key) => {
+        els[key].addEventListener("change", () => {
+          const value = els[key].value;
+          settings[key] = key === "parity" || key === "flowControl" ? value : Number(value);
+          saveSettings();
+          if (key === "baudRate") updateToolbarSummary();
+        });
+      });
+      els.modeSeg.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        const mode = btn.dataset.mode;
+        if (mode === settings.displayMode) return;
+        flushRx();
+        settings.displayMode = mode;
+        saveSettings();
+        renderMode();
+        rerenderLog();
+      });
+      els.log.addEventListener("scroll", () => {
+        const gap = els.log.scrollHeight - els.log.scrollTop - els.log.clientHeight;
+        stickToBottom = gap < 48;
+      });
+      if (navigator.serial) {
+        navigator.serial.addEventListener("connect", refreshPorts);
+        navigator.serial.addEventListener("disconnect", refreshPorts);
+      }
+      window.addEventListener("pagehide", () => { stopFileSave(); });
+      if (window.ResizeObserver && els.plotCanvas.parentElement) {
+        new ResizeObserver(() => {
+          if (els.pagePlot.classList.contains("on")) {
+            resizePlot();
+            drawPlot();
+          }
+        }).observe(els.plotCanvas.parentElement);
+      }
+    }
+
+    function checkEnv() {
+      const file = location.protocol === "file:";
+      const serial = "serial" in navigator;
+      if (file || !serial || !window.isSecureContext) {
+        els.banner.classList.add("show");
+        els.banner.textContent = "请使用 Chrome / Edge，并运行 start.bat 通过 http://localhost 打开。直接双击 html 无法使用串口。";
+        els.btnPick.disabled = true;
+        return false;
+      }
+      return true;
+    }
+
+    loadSettings();
+    applySettingsToForm();
+    bind();
+    setConnectedUi(false);
+    if (!window.showSaveFilePicker) {
+      els.saveToFile.disabled = true;
+      els.saveToFile.title = "当前浏览器不支持保存到文件";
+    }
+    if (checkEnv()) refreshPorts();
+  </script>
+</body>
+</html>
